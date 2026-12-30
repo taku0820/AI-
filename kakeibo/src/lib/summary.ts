@@ -48,6 +48,16 @@ export function breakdown(txs: Transaction[], categories: Category[], type: Entr
     .sort((a, b) => b.amount - a.amount);
 }
 
+/** 予算を決めたカテゴリと、その使用額。使っていないカテゴリも 0 円で含める */
+export function categoryBudgets(txs: Transaction[], categories: Category[], account: AccountType) {
+  return categories.flatMap((category) => {
+    const budget = category.monthly_budget;
+    if (!budget || category.type !== "expense" || category.account_type !== account) return [];
+    const spent = txs.reduce((s, t) => (t.type === "expense" && t.category_id === category.id ? s + t.amount : s), 0);
+    return [{ category, budget, spent }];
+  });
+}
+
 export function monthlyTrend(txs: Transaction[], lastMonth: string, count = 6) {
   return Array.from({ length: count }, (_, i) => {
     const month = addMonths(lastMonth, i - count + 1);
