@@ -48,6 +48,7 @@ const STORES: { household: string; business?: string; names: string[] }[] = [
       "トライアル",
       "ラ・ムー",
       "ハローズ",
+      "エブリイ",
       "ゆめタウン",
       "サニー",
       "マルナカ",
@@ -142,6 +143,9 @@ const STORES: { household: string; business?: string; names: string[] }[] = [
   { household: "交通", names: ["駐車場", "パーキング", "タクシー"] },
 ];
 
+/** STORES のうち、チェーン店の名前が並ぶ先頭からの数（残りは「弁当」などの一般的な言葉） */
+const CHAINS = STORES.findIndex((s) => s.names.includes("クリニック"));
+
 /** 表記の揺れを吸収する。数字どうしの間の空白は、日付と時刻の区切りなので残す */
 const squash = (line: string) =>
   line
@@ -234,10 +238,13 @@ function findAmount(lines: string[]): number | null {
   const total =
     amountAfter(lines, /[合台含].?[計討訃]|総計/, notTotal) ??
     amountAfter(lines, /請求(?:金)?額|支払(?:い)?(?:金)?額|領収(?:金)?額|現計/, notTotal);
-  if (total !== null) return total;
+  // 小計よりずっと小さい合計は、点数などの読み違い。間違った金額を入れるより、空欄にして知らせる
+  const subtotal = amountAfter(lines, /小計/, /対象/);
+  const plausible = (n: number) => subtotal === null || n >= subtotal / 2;
+  if (total !== null && plausible(total)) return total;
   const paid = amountAfter(lines, /預か?り?/, /残高/);
   const change = amountAfter(lines, /釣銭?り?/, /残高/);
-  return paid !== null && change !== null && paid > change ? paid - change : null;
+  return paid !== null && change !== null && paid > change && plausible(paid - change) ? paid - change : null;
 }
 
 function findStore(rawLines: string[]): Pick<Receipt, "store" | "category"> {
@@ -251,7 +258,8 @@ function findStore(rawLines: string[]): Pick<Receipt, "store" | "category"> {
         .sort((a, b) => b.length - a.length)[0]
         .trim(),
     )
-    .map((l) => l.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})]+$/gu, ""));
+    .map((l) => l.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})]+$/gu, ""))
+    .filter((l) => !/^軽(?!井沢)/.test(l)); // 「軽」で始まるのは軽減税率の品名
   for (const { names, household, business } of STORES)
     for (const name of names) {
       const key = nameKey(name);
@@ -259,9 +267,17 @@ function findStore(rawLines: string[]): Pick<Receipt, "store" | "category"> {
         const text = nameKey(line);
         const exact = text.includes(key);
         if (exact || includesFuzzy(text, key, key.length >= 6 ? 1 : 0))
-          // 正しく読めていれば支店名も残し、読み違いがあれば辞書の名前を使う
-          return { store: exact ? line : name, category: { household, business } };
+          // 店名から始まる行なら支店名も残し、読み違いやロゴのゴミがあれば辞書の名前を使う
+          return { store: text.startsWith(key) ? line : name, category: { household, business } };
       }
+    }
+  // ロゴが読めなくても、下のほうの案内文や自社商品の名前から分かることがある。短い店名は品名と紛らわしいので使わない
+  const body = rawLines.map(nameKey);
+  for (const { names, household, business } of STORES.slice(0, CHAINS))
+    for (const name of names) {
+      const key = nameKey(name);
+      if (key.length >= 4 && body.some((l) => l.includes(key)))
+        return { store: name, category: { household, business } };
     }
   const other = head.find(
     (l) =>
