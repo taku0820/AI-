@@ -49,7 +49,9 @@ export default function SettingsPage() {
                       {c.icon}
                     </span>
                     <span className="flex-1 truncate">{c.name}</span>
-                    <span className="text-sm text-sub">編集</span>
+                    <span className="text-sm text-sub">
+                      {c.monthly_budget ? `月 ${yen(c.monthly_budget)}` : "編集"}
+                    </span>
                   </button>
                 </li>
               ))}
@@ -81,7 +83,10 @@ export default function SettingsPage() {
 }
 
 function BudgetForm() {
-  const { month, budgets, store, mutate, account } = useApp();
+  const { month, budgets, categories, store, mutate, account } = useApp();
+  const byCategory = categories
+    .filter((c) => c.account_type === account && c.type === "expense")
+    .reduce((s, c) => s + (c.monthly_budget ?? 0), 0);
   const [busy, setBusy] = useState(false);
   const current = budgets.find((b) => b.year_month === month);
   // 未設定なら直近の過去の予算を初期値にして、毎月の入力を楽にする
@@ -129,21 +134,34 @@ function BudgetForm() {
             ? "まだ保存されていません。前回の予算を入れてあるので、よければ保存してください。"
             : "まだ設定されていません。"}
       </p>
+      <p className="mt-1 text-xs text-sub">
+        {byCategory > 0
+          ? `カテゴリごとの予算の合計は、毎月 ${yen(byCategory)} です。`
+          : "カテゴリごとの予算は、下のカテゴリをタップして設定できます。"}
+      </p>
     </form>
   );
 }
 
 function CategorySheet({ item, type, onClose }: { item?: Category; type: EntryType; onClose: () => void }) {
-  const { store, mutate, categories, account } = useApp();
+  const { store, mutate, categories, account, notify } = useApp();
   return (
     <FormSheet
       title={item ? "カテゴリを編集" : `${LABELS[account][type]}カテゴリを追加`}
       onClose={onClose}
-      onSubmit={(form) => {
+      onSubmit={async (form) => {
+        const budgetText = String(form.get("monthly_budget") ?? "").trim();
+        const monthly_budget = budgetText ? parseAmount(budgetText) : null;
+        if (budgetText && monthly_budget === null) {
+          notify("月の予算は1円以上の整数で入力してください", true);
+          return false;
+        }
         const values = {
           name: String(form.get("name")).trim(),
           icon: String(form.get("icon")).trim() || "📦",
           color: String(form.get("color")),
+          // 変えたときだけ送る（データベースの更新前でも、名前や色の編集はできるように）
+          ...(monthly_budget !== (item?.monthly_budget ?? null) && { monthly_budget }),
         };
         const sort_order = Math.max(0, ...categories.map((c) => c.sort_order)) + 1;
         return mutate(() =>
@@ -169,6 +187,21 @@ function CategorySheet({ item, type, onClose }: { item?: Category; type: EntryTy
           <input name="icon" maxLength={8} defaultValue={item?.icon ?? "📦"} className="text-center" />
         </label>
       </div>
+      {type === "expense" && (
+        <label className="field">
+          月の予算（円・任意）
+          <input
+            name="monthly_budget"
+            inputMode="numeric"
+            autoComplete="off"
+            defaultValue={item?.monthly_budget ?? ""}
+            placeholder="例：40000"
+          />
+          <span className="mt-1 block text-xs">
+            毎月この金額を上限として、ホームに使用率を表示します。空にすると解除します。
+          </span>
+        </label>
+      )}
       <fieldset>
         <legend className="mb-1 text-sm text-sub">グラフの色</legend>
         <div className="grid grid-cols-3 gap-2">

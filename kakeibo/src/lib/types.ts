@@ -9,6 +9,8 @@ export type Category = {
   icon: string;
   color: string;
   sort_order: number;
+  /** 毎月の予算。支出カテゴリだけで使う。null か未定義なら予算なし */
+  monthly_budget?: number | null;
 };
 
 export type FixedCost = {

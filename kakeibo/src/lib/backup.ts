@@ -75,6 +75,7 @@ function clean(json: Row): AllData {
       icon: get("icon", string),
       color: get("color", string),
       sort_order: get("sort_order", Number.isInteger),
+      monthly_budget: get("monthly_budget", orNull(amount)), // 古いバックアップにはない
     })),
     fixed_costs: table("fixed_costs", "固定費", (get) => ({
       id: get("id", id),
@@ -118,7 +119,7 @@ function clean(json: Row): AllData {
 export const EMPTY_DATA: AllData = { categories: [], fixed_costs: [], budgets: [], import_rules: [], transactions: [] };
 
 /**
- * current に backup の中身を足した結果を返す。すでにあるものは変えない。
+ * current に backup の中身を足した結果を返す。すでにあるものは変えない（未設定のカテゴリ予算だけは補う）。
  * 完全に入れ替えるときは current に EMPTY_DATA を渡す。
  */
 export function mergeBackup(current: AllData, backup: AllData): AllData {
@@ -146,6 +147,7 @@ export function mergeBackup(current: AllData, backup: AllData): AllData {
   };
 
   const categories = append(current.categories, backup.categories, (c) => `${c.account_type}|${c.type}|${c.name}`);
+  const budgets = new Map(backup.categories.map((c) => [categories.ids.get(c.id), c.monthly_budget]));
   const categoryId = (id: string | null) => (id && categories.ids.get(id)) || null;
   const fixed = append(
     current.fixed_costs,
@@ -153,7 +155,10 @@ export function mergeBackup(current: AllData, backup: AllData): AllData {
     () => null,
   );
   return {
-    categories: categories.result,
+    categories: categories.result.map((c) => {
+      const budget = c.monthly_budget ?? budgets.get(c.id);
+      return budget ? { ...c, monthly_budget: budget } : c;
+    }),
     fixed_costs: fixed.result,
     budgets: append(current.budgets, backup.budgets, (b) => `${b.account_type}|${b.year_month}`).result,
     import_rules: append(

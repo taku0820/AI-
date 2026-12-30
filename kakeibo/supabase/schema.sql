@@ -17,6 +17,9 @@ create table if not exists public.categories (
   unique (user_id, id)
 );
 
+-- 毎月の予算（支出カテゴリ用。空なら予算なし）
+alter table public.categories add column if not exists monthly_budget integer check (monthly_budget > 0);
+
 -- ===== 固定費 =====
 create table if not exists public.fixed_costs (
   id             uuid primary key default gen_random_uuid(),
@@ -107,8 +110,8 @@ begin
   delete from public.fixed_costs where user_id = uid;
   delete from public.categories where user_id = uid;
 
-  insert into public.categories (id, user_id, name, type, account_type, icon, color, sort_order)
-    select id, uid, name, type, account_type, icon, color, sort_order
+  insert into public.categories (id, user_id, name, type, account_type, icon, color, sort_order, monthly_budget)
+    select id, uid, name, type, account_type, icon, color, sort_order, monthly_budget
     from jsonb_populate_recordset(null::public.categories, data -> 'categories');
   insert into public.fixed_costs (id, user_id, name, amount, category_id, account_type, payment_method, day_of_month, is_active)
     select id, uid, name, amount, category_id, account_type, payment_method, day_of_month, is_active

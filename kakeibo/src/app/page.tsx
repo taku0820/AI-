@@ -10,16 +10,17 @@ import { AccountTabs, MonthSwitcher } from "@/components/ui";
 import { formatDay, monthOf, today } from "@/lib/date";
 import { LABELS } from "@/lib/labels";
 import { yen } from "@/lib/money";
-import { dailyAllowance, breakdown, monthlyTrend, totals } from "@/lib/summary";
+import { breakdown, categoryBudgets, dailyAllowance, monthlyTrend, totals } from "@/lib/summary";
 
 export default function Home() {
-  const { view, month, transactions, categories, budgets } = useApp();
+  const { view, account, month, transactions, categories, budgets } = useApp();
   const labels = LABELS[view];
   const current = transactions.filter((t) => monthOf(t.date) === month);
   const sum = totals(current);
   const budget = budgets.find((b) => b.year_month === month)?.amount ?? null;
   // 生活費の目安なので、副業と合計では出さない
   const daily = view === "household" ? dailyAllowance(month, today(), sum, budget) : null;
+  const limits = categoryBudgets(current, categories, account);
   const slices = breakdown(current, categories, "expense");
 
   return (
@@ -65,6 +66,7 @@ export default function Home() {
           ) : (
             <BudgetMeter budget={budget} spent={sum.expense} />
           )}
+          {limits.length > 0 && <CategoryBudgets items={limits} />}
         </section>
       )}
 
@@ -101,7 +103,26 @@ export default function Home() {
   );
 }
 
-function BudgetMeter({ budget, spent }: { budget: number; spent: number }) {
+function CategoryBudgets({ items }: { items: ReturnType<typeof categoryBudgets> }) {
+  return (
+    <div className="mt-4 border-t border-line pt-3">
+      <h3 className="text-sm text-sub">カテゴリごとの予算</h3>
+      <ul className="mt-2 space-y-4">
+        {items.map(({ category, budget, spent }) => (
+          <li key={category.id}>
+            <p className="truncate text-sm">
+              {category.icon} {category.name}
+            </p>
+            <BudgetMeter budget={budget} spent={spent} name={category.name} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** name を渡すと、カテゴリ用の小さい表示になる */
+function BudgetMeter({ budget, spent, name }: { budget: number; spent: number; name?: string }) {
   const percent = Math.floor((spent / budget) * 100);
   const left = budget - spent;
   const [color, status] =
@@ -113,24 +134,24 @@ function BudgetMeter({ budget, spent }: { budget: number; spent: number }) {
   return (
     <>
       <div className="flex items-baseline justify-between">
-        <span className="text-2xl font-bold">{percent}%</span>
+        <span className={`font-bold ${name ? "" : "text-2xl"}`}>{percent}%</span>
         <span className="text-sm text-sub">
           {yen(spent)} / {yen(budget)}
         </span>
       </div>
       <div
         role="meter"
-        aria-label="予算の使用率"
+        aria-label={`${name ?? "全体"}の予算の使用率`}
         aria-valuenow={Math.min(percent, 100)}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuetext={`${percent}%`}
-        className="my-2 h-3 overflow-hidden rounded-full"
+        className={`overflow-hidden rounded-full ${name ? "my-1 h-2" : "my-2 h-3"}`}
         style={{ background: `color-mix(in srgb, ${color} 20%, transparent)` }}
       >
         <div className="h-full rounded-full" style={{ width: `${Math.min(percent, 100)}%`, background: color }} />
       </div>
-      <p className="text-sm">{status}</p>
+      <p className={name ? "text-xs" : "text-sm"}>{status}</p>
     </>
   );
 }
