@@ -13,12 +13,12 @@ const tx = (p: Partial<Transaction> = {}): Transaction => ({
 });
 function sample(): AllData {
   const c = cat();
-  const f = { id: newId(), name: "家賃", amount: 60000, category_id: c.id, account_type: "household" as const, payment_method: "口座振替", day_of_month: 27, is_active: true };
+  const f = { id: newId(), name: "家賃", amount: 60000, category_id: c.id, account_type: "household" as const, payment_method: "口座振替", day_of_month: 27, is_active: true, business_percent: 20, business_category_id: c.id };
   return {
     categories: [c], fixed_costs: [f],
     budgets: [{ id: newId(), year_month: "2026-12", amount: 200000, account_type: "household" }],
     import_rules: [{ id: newId(), keyword: "イオン", category_id: c.id }],
-    transactions: [tx({ category_id: c.id }), tx({ fixed_cost_id: f.id, fixed_cost_month: "2026-12", source: "fixed" })],
+    transactions: [tx({ category_id: c.id }), tx({ fixed_cost_id: f.id, fixed_cost_month: "2026-12", source: "fixed" }), tx({ fixed_cost_id: f.id, fixed_cost_month: "2026-12", source: "fixed", account_type: "business" })],
   };
 }
 
@@ -48,9 +48,10 @@ describe("バックアップ", () => {
     expect(r.categories).toEqual(now.categories);
     expect(r.budgets).toEqual(now.budgets);
     expect(r.import_rules).toEqual(now.import_rules);
-    expect(r.transactions).toHaveLength(4);
-    expect(r.transactions[2].category_id).toBe(now.categories[0].id);
-    expect(r.transactions[3].fixed_cost_id).toBe(old.fixed_costs[0].id);
+    expect(r.transactions).toHaveLength(6);
+    expect(r.transactions[3].category_id).toBe(now.categories[0].id);
+    expect(r.fixed_costs[1].business_category_id).toBe(now.categories[0].id);
+    expect(r.transactions[4].fixed_cost_id).toBe(old.fixed_costs[0].id);
   });
   it("参照先のないカテゴリは未分類にし、ルールは捨てる", () => {
     const r = mergeBackup(EMPTY_DATA, { ...sample(), categories: [] });

@@ -178,6 +178,8 @@ const lineKey = (date: string, type: string, amount: number, text: string) =>
 export function judgeLines(lines: StatementLine[], existing: Transaction[], isBank: boolean): LineStatus[] {
   const registered = new Map<string, number>();
   const others = new Map<string, number>();
+  /** 按分した固定費は、明細には分ける前の金額で載るので合計して比べる */
+  const fixed = new Map<string, Transaction>();
   const add = (map: Map<string, number>, key: string) => map.set(key, (map.get(key) ?? 0) + 1);
   const take = (map: Map<string, number>, key: string) => {
     const n = map.get(key) ?? 0;
@@ -187,8 +189,14 @@ export function judgeLines(lines: StatementLine[], existing: Transaction[], isBa
   for (const t of existing) {
     // 取り込み後にメモを直しても重複と分かるよう、元の摘要（import_key）で比べる
     add(registered, lineKey(t.date, t.type, t.amount, t.import_key ?? t.memo));
-    if (t.source !== "csv") add(others, lineKey(t.date, t.type, t.amount, ""));
+    if (t.source === "csv") continue;
+    if (t.fixed_cost_id && t.fixed_cost_month) {
+      const id = `${t.fixed_cost_id}|${t.fixed_cost_month}`;
+      const first = fixed.get(id);
+      fixed.set(id, first ? { ...first, amount: first.amount + t.amount } : t);
+    } else add(others, lineKey(t.date, t.type, t.amount, ""));
   }
+  for (const t of fixed.values()) add(others, lineKey(t.date, t.type, t.amount, ""));
   const seen = new Set<string>();
   return lines.map((l) => {
     const key = lineKey(l.date, l.type, l.amount, l.text);

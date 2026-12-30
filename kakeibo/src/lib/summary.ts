@@ -1,4 +1,5 @@
 import { addMonths, dateInMonth, daysInMonth, monthOf } from "./date";
+import { yen } from "./money";
 import type { AccountType, Category, EntryType, FixedCost, NewRow, Transaction } from "./types";
 
 export type Totals = { income: number; expense: number; balance: number };
@@ -77,21 +78,43 @@ export function frequentCategories(txs: Transaction[], categories: Category[], a
     .slice(0, count);
 }
 
-/** 有効な固定費のうち、その月にまだ反映していないものを記録の形にして返す */
+/** 固定費のうち副業の経費にする金額（1円未満は切り捨て） */
+export const businessShare = (f: FixedCost) => Math.floor((f.amount * (f.business_percent ?? 0)) / 100);
+
+/**
+ * 有効な固定費のうち、その月にまだ反映していないものを記録の形にして返す。
+ * 按分するものは家計分と副業分の2件に分け、合計が元の金額と一致するようにする。
+ */
 export function pendingFixedCosts(fixed: FixedCost[], txs: Transaction[], month: string): NewRow<"transactions">[] {
+  // どちらか1件でもあれば反映済みとする（反映後に割合を決めても、全額の記録に副業分を重ねない）
   const done = new Set(txs.filter((t) => t.fixed_cost_month === month).map((t) => t.fixed_cost_id));
   return fixed
     .filter((f) => f.is_active && !done.has(f.id))
-    .map((f) => ({
-      date: dateInMonth(month, f.day_of_month),
-      amount: f.amount,
-      type: "expense",
-      category_id: f.category_id,
-      account_type: f.account_type,
-      memo: f.name,
-      payment_method: f.payment_method,
-      source: "fixed",
-      fixed_cost_id: f.id,
-      fixed_cost_month: month,
-    }));
+    .flatMap((f) => {
+      const share = businessShare(f);
+      const row: NewRow<"transactions"> = {
+        date: dateInMonth(month, f.day_of_month),
+        amount: f.amount - share,
+        type: "expense",
+        category_id: f.category_id,
+        account_type: f.account_type,
+        memo: f.name,
+        payment_method: f.payment_method,
+        source: "fixed",
+        fixed_cost_id: f.id,
+        fixed_cost_month: month,
+      };
+      if (!share) return [row];
+      return [
+        row,
+        {
+          ...row,
+          amount: share,
+          category_id: f.business_category_id ?? null,
+          account_type: "business" as const,
+          // 経費の根拠が後から分かるように、元の金額と割合を残す
+          memo: `${f.name}（${yen(f.amount)}の${f.business_percent}%）`,
+        },
+      ];
+    });
 }

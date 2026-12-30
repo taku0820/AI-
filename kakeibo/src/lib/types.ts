@@ -22,6 +22,9 @@ export type FixedCost = {
   payment_method: string;
   day_of_month: number;
   is_active: boolean;
+  /** 家計の固定費のうち、副業の経費にする割合（1〜99）。null か未定義なら分けない */
+  business_percent?: number | null;
+  business_category_id?: string | null;
 };
 
 export type Transaction = {

@@ -86,6 +86,12 @@ function clean(json: Row): AllData {
       payment_method: get("payment_method", string),
       day_of_month: get("day_of_month", (v) => amount(v) && (v as number) <= 31),
       is_active: get("is_active", (v) => typeof v === "boolean"),
+      // 按分は後から加わったので、古いバックアップにはない
+      business_percent: get(
+        "business_percent",
+        orNull((v) => amount(v) && (v as number) <= 99),
+      ),
+      business_category_id: get("business_category_id", orNull(id)),
     })),
     budgets: table("budgets", "予算", (get) => ({
       id: get("id", id),
@@ -151,7 +157,11 @@ export function mergeBackup(current: AllData, backup: AllData): AllData {
   const categoryId = (id: string | null) => (id && categories.ids.get(id)) || null;
   const fixed = append(
     current.fixed_costs,
-    backup.fixed_costs.map((f) => ({ ...f, category_id: categoryId(f.category_id) })),
+    backup.fixed_costs.map((f) => ({
+      ...f,
+      category_id: categoryId(f.category_id),
+      business_category_id: categoryId(f.business_category_id ?? null),
+    })),
     () => null,
   );
   return {
@@ -176,7 +186,8 @@ export function mergeBackup(current: AllData, backup: AllData): AllData {
         category_id: categoryId(t.category_id),
         fixed_cost_id: (t.fixed_cost_id && fixed.ids.get(t.fixed_cost_id)) || null,
       })),
-      (t) => (t.fixed_cost_id && t.fixed_cost_month ? `${t.fixed_cost_id}|${t.fixed_cost_month}` : null),
+      (t) =>
+        t.fixed_cost_id && t.fixed_cost_month ? `${t.fixed_cost_id}|${t.fixed_cost_month}|${t.account_type}` : null,
     ).result,
   };
 }

@@ -78,6 +78,30 @@ describe("固定費の反映", () => {
   });
 });
 
+describe("按分", () => {
+  const phone = fixed({ name: "スマホ代", amount: 7999, category_id: "h", business_percent: 20, business_category_id: "b" });
+  it("家計分と副業分に分け、合計は元の金額と一致する", () => {
+    const r = pendingFixedCosts([phone], [], "2026-12");
+    expect(r.map((t) => [t.account_type, t.amount, t.category_id, t.memo])).toEqual([
+      ["household", 6400, "h", "スマホ代"],
+      ["business", 1599, "b", "スマホ代（¥7,999の20%）"],
+    ]);
+  });
+  it("副業分が1円未満なら分けない", () => {
+    expect(pendingFixedCosts([{ ...phone, amount: 4 }], [], "2026-12").map((t) => t.amount)).toEqual([4]);
+  });
+  it("全額を反映したあとに割合を決めても、その月には足さない", () => {
+    expect(pendingFixedCosts([phone], [tx({ fixed_cost_id: "f1", fixed_cost_month: "2026-12" })], "2026-12")).toEqual([]);
+  });
+  it("2件とも保存でき、もう一度反映しても増えない", async () => {
+    const s = createLocalStore(memory());
+    const rows = pendingFixedCosts([phone], [], "2026-12");
+    await s.insert("transactions", rows);
+    await s.insert("transactions", rows);
+    expect(await s.listTransactions("2026-12-01", "2026-12-31")).toHaveLength(2);
+  });
+});
+
 describe("お試しモードの保存", () => {
   it("初期カテゴリや固定費を二重登録しない", async () => {
     const s = createLocalStore(memory());
