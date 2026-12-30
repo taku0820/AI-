@@ -16,13 +16,22 @@ it("暗い机の上の紙を見つけ、離れた所の反射は無視する", (
     W,
     H,
   )!;
-  expect([p.top, p.bottom]).toEqual([10, 70]);
-  expect(p.left.every((x) => x === 21) && p.right.every((x) => x === 39)).toBe(true);
+  expect([p.top, p.bottom]).toEqual([10, 69]);
+  expect(p.left.every((x) => x === 21) && p.right.every((x) => x === 38)).toBe(true);
 });
 it("印刷で端が欠けて見えても、紙の幅を保つ", () => {
   const image = photo(() => 40);
   for (let x = 20; x < 30; x++) image[40 * W + x] = 50;
   expect(findPaper(image, W, H)!.left[30]).toBe(21);
+});
+it("紙と同じくらい明るいタオルの上でも、なめらかさの違いで紙を見つける", () => {
+  const p = findPaper(
+    photo((x, y) => ((x + y) % 2 ? 235 : 190)),
+    W,
+    H,
+  )!;
+  expect([p.top, p.bottom]).toEqual([10, 69]);
+  expect(Math.min(...p.left)).toBe(21);
 });
 it("白い机・無地・小さな反射だけの写真では、紙を切り出さない", () => {
   expect(

@@ -232,15 +232,24 @@ function amountAfter(lines: string[], label: RegExp, exclude: RegExp): number | 
   return null;
 }
 
+const TOTAL = /[合台含].?[計討訃]|総計/; // 「台計」「合討」はよくある読み違い
+const NOT_TOTAL = /小計|消費税|税額|内税|外税|対象|点数|ポイント|値引|割引/;
+
+/** 合計の行なのに、金額らしい金額（¥1,234 など）が読めていないか */
+export function isTotalUnread(rawLine: string): boolean {
+  const line = squash(rawLine);
+  return TOTAL.test(line) && !NOT_TOTAL.test(line) && !moneyIn(line).some((m) => m.marked && m.value >= 100);
+}
+
 function findAmount(lines: string[]): number | null {
-  const notTotal = /小計|消費税|税額|内税|外税|対象|点数|ポイント|値引|割引/;
-  // 「台計」「合討」はよくある読み違い
   const total =
-    amountAfter(lines, /[合台含].?[計討訃]|総計/, notTotal) ??
-    amountAfter(lines, /請求(?:金)?額|支払(?:い)?(?:金)?額|領収(?:金)?額|現計/, notTotal);
+    amountAfter(lines, TOTAL, NOT_TOTAL) ??
+    amountAfter(lines, /請求(?:金)?額|支払(?:い)?(?:金)?額|領収(?:金)?額|現計/, NOT_TOTAL);
   // 小計よりずっと小さい合計は、点数などの読み違い。間違った金額を入れるより、空欄にして知らせる
   const subtotal = amountAfter(lines, /小計/, /対象/);
-  const plausible = (n: number) => subtotal === null || n >= subtotal / 2;
+  // ただし、ほかの行（税率の対象額など）にも同じ金額があれば、読み違えたのは小計のほう
+  const appears = (n: number) => lines.filter((l) => moneyIn(l).some((m) => m.marked && m.value === n)).length;
+  const plausible = (n: number) => subtotal === null || n >= subtotal / 2 || (n >= 100 && appears(n) > 1);
   if (total !== null && plausible(total)) return total;
   const paid = amountAfter(lines, /預か?り?/, /残高/);
   const change = amountAfter(lines, /釣銭?り?/, /残高/);
