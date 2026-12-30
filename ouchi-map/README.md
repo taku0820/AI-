@@ -45,28 +45,27 @@ npm run dev
 
 `sb_secret_` で始まる鍵は使いません。どこにも貼らないでください。
 
-## 3. 公開する（Cloudflare Pages）
+## 3. 公開する（Cloudflare Workers）
 
-先に、このコードをGitHubの既定のブランチに入れておきます。
-
-1. https://dash.cloudflare.com に無料登録し、**Workers & Pages** から **Pages** のプロジェクトを作って、このリポジトリをつなぐ
+1. https://dash.cloudflare.com に無料登録し、**Workers & Pages** → **Create application** → **From Git repository** → **GitHub** でこのリポジトリをつなぐ
 2. 次のように設定する
 
    | 項目 | 値 |
    |---|---|
-   | Production branch | GitHubの既定のブランチ |
+   | Project name | `ouchi-map`（`wrangler.jsonc` の `name` と同じにする。違うと失敗する） |
+   | Git branch | `claude/happy-euler-i4ryw9`（既定のブランチに取り込んだ後は、そちらに変える） |
    | Build command | `npm run build` |
-   | Build output directory | `dist` |
+   | Deploy command | `npx wrangler deploy`（最初から入っている） |
    | Root directory | `ouchi-map` |
 
-3. **Environment variables** に、`.env.local` と同じ2つと、`NODE_VERSION` = `22` を追加する
-4. デプロイし、表示された `https://xxxx.pages.dev` を開いてログインする
+3. **Build variables** に、`.env.local` と同じ2つと、`NODE_VERSION` = `22` を追加する。実行時用の Variables ではなく、ビルド用のほうに入れる
+4. デプロイし、表示された `https://ouchi-map.〇〇.workers.dev` を開いてログインする
 5. ホーム画面に追加する
    - **iPhone**：Safariの共有ボタン → **ホーム画面に追加**
    - **Android**：Chromeの ⋮ → **ホーム画面に追加**
    - **Mac**：Safariは **ファイル → Dock に追加**、Chromeはアドレスバー右端のボタン
 
-支払い方法を登録する必要はありません。求められたら、違うサービス（R2や有料プラン）の画面です。
+画面のファイルを配るだけなので、アクセスは無料・無制限です。支払い方法を登録する必要はありません。
 
 ## バックアップと復旧
 
