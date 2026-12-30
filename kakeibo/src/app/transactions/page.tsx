@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useApp } from "@/components/AppProvider";
 import { TransactionRow } from "@/components/TransactionRow";
 import { AccountTabs, MonthSwitcher } from "@/components/ui";
@@ -21,6 +22,9 @@ export default function TransactionsPage() {
       <p className="mb-3 text-center text-sm text-sub">
         {current.length}件・{LABELS[view].income} {yen(sum.income)}・{LABELS[view].expense} {yen(sum.expense)}
       </p>
+      <Link href="/import" className="btn-secondary mb-3 flex items-center justify-center">
+        📥 銀行・カードの明細CSVを取り込む
+      </Link>
       {days.length === 0 && <p className="card text-sm text-sub">この月の記録はありません。</p>}
       {days.map((day) => {
         const rows = current.filter((t) => t.date === day);

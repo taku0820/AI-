@@ -84,7 +84,7 @@ describe("お試しモードの保存", () => {
     await s.insert("categories", DEFAULT_CATEGORIES.household);
     await s.insert("categories", DEFAULT_CATEGORIES.household);
     expect(await s.list("categories")).toHaveLength(13);
-    await expect(s.insert("categories", [DEFAULT_CATEGORIES.household[0]], "reject")).rejects.toThrow("同じ名前");
+    await expect(s.insert("categories", [DEFAULT_CATEGORIES.household[0]], "reject")).rejects.toThrow("同じもの");
     const rows = pendingFixedCosts([fixed({})], [], "2026-02");
     await s.insert("transactions", rows);
     await s.insert("transactions", rows);

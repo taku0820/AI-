@@ -38,13 +38,16 @@ export function Shell({ children }: { children: ReactNode }) {
         </p>
       )}
       <main className="mx-auto max-w-xl px-4 pt-4 pb-40">{children}</main>
-      <button
-        onClick={() => openEntry()}
-        aria-label="記録を追加"
-        className="fixed right-[max(1rem,calc(50vw-17rem))] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 size-14 rounded-full bg-accent text-3xl leading-none text-white shadow-lg"
-      >
-        ＋
-      </button>
+      {/* 明細の確認中は、一覧に重なって邪魔になるので出さない */}
+      {path !== "/import" && (
+        <button
+          onClick={() => openEntry()}
+          aria-label="記録を追加"
+          className="fixed right-[max(1rem,calc(50vw-17rem))] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 size-14 rounded-full bg-accent text-3xl leading-none text-white shadow-lg"
+        >
+          ＋
+        </button>
+      )}
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto flex max-w-xl items-center">{NAV.map(link)}</div>
       </nav>

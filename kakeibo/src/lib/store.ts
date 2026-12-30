@@ -18,9 +18,10 @@ const UNIQUE_KEYS: Record<TableName, string[] | null> = {
   fixed_costs: null,
   transactions: ["fixed_cost_id", "fixed_cost_month"],
   budgets: ["account_type", "year_month"],
+  import_rules: ["keyword"],
 };
 
-export const DUPLICATE_MESSAGE = "同じ名前のものがすでに登録されています";
+export const DUPLICATE_MESSAGE = "同じものがすでに登録されています";
 
 // ---------- Supabase ----------
 
@@ -29,6 +30,10 @@ const PAGE = 1000; // Supabase が1回に返す行数の上限
 function check(error: { code?: string; message: string } | null) {
   if (!error) return;
   if (error.code === "23505") throw new Error(DUPLICATE_MESSAGE);
+  if (error.code === "PGRST204" || error.code === "42703")
+    throw new Error(
+      "データベースの更新が必要です。最新の supabase/schema.sql を SQL Editor でもう一度実行してください",
+    );
   if (error.code === "PGRST205" || error.code === "42P01")
     throw new Error("テーブルが見つかりません。supabase/schema.sql を SQL Editor で実行してください");
   if (/fetch|network|load failed/i.test(error.message))
@@ -71,7 +76,11 @@ export function createSupabaseStore(db: SupabaseClient): Store {
       check(error);
     },
     async update(table, id, patch) {
-      const { data, error } = await db.from(table).update(patch as never).eq("id", id).select("id");
+      const { data, error } = await db
+        .from(table)
+        .update(patch as never)
+        .eq("id", id)
+        .select("id");
       check(error);
       if (!data?.length) throw new Error("対象が見つかりません。別の端末で削除された可能性があります");
     },
@@ -99,7 +108,10 @@ export function createLocalStore(storage: Pick<Storage, "getItem" | "setItem">):
   const read = (t: TableName): Row[] => JSON.parse(storage.getItem(`kakeibo:${t}`) ?? "[]");
   const write = (t: TableName, rows: Row[]) => storage.setItem(`kakeibo:${t}`, JSON.stringify(rows));
   const clearRef = (t: TableName, column: string, id: string) =>
-    write(t, read(t).map((r) => (r[column] === id ? { ...r, [column]: null } : r)));
+    write(
+      t,
+      read(t).map((r) => (r[column] === id ? { ...r, [column]: null } : r)),
+    );
   const isDuplicate = (t: TableName, rows: Row[], row: Record<string, unknown>) =>
     !!UNIQUE_KEYS[t]?.every((k) => row[k] != null) &&
     rows.some((r) => r.id !== row.id && UNIQUE_KEYS[t]!.every((k) => r[k] === row[k]));
@@ -134,10 +146,17 @@ export function createLocalStore(storage: Pick<Storage, "getItem" | "setItem">):
       write(table, rows);
     },
     async remove(table, id) {
-      write(table, read(table).filter((r) => r.id !== id));
+      write(
+        table,
+        read(table).filter((r) => r.id !== id),
+      );
       if (table === "categories") {
         clearRef("transactions", "category_id", id);
         clearRef("fixed_costs", "category_id", id);
+        write(
+          "import_rules",
+          read("import_rules").filter((r) => r.category_id !== id),
+        );
       }
       if (table === "fixed_costs") clearRef("transactions", "fixed_cost_id", id);
     },

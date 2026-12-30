@@ -36,7 +36,16 @@ export type Transaction = {
   fixed_cost_id: string | null;
   /** YYYY-MM。固定費をどの月の分として反映したか */
   fixed_cost_month: string | null;
+  /** 明細CSVの元の摘要。メモを直しても再取り込み時に重複と判定するために残す */
+  import_key?: string | null;
   created_at: string;
+};
+
+/** 摘要にキーワードを含む明細を、このカテゴリにする */
+export type ImportRule = {
+  id: string;
+  keyword: string;
+  category_id: string;
 };
 
 export type Budget = {
@@ -52,6 +61,7 @@ export type Tables = {
   fixed_costs: FixedCost;
   transactions: Transaction;
   budgets: Budget;
+  import_rules: ImportRule;
 };
 export type TableName = keyof Tables;
 export type NewRow<T extends TableName> = Omit<Tables[T], "id" | "created_at">;

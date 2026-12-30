@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useApp } from "@/components/AppProvider";
 import { AccountTabs, FormSheet, MonthSwitcher } from "@/components/ui";
@@ -56,6 +57,15 @@ export default function SettingsPage() {
           </button>
         </section>
       ))}
+      <section className="card mt-3">
+        <h2 className="card-title">明細の取り込み</h2>
+        <Link href="/rules" className="btn-secondary mb-2 flex items-center justify-center">
+          カテゴリの自動判定ルール
+        </Link>
+        <Link href="/import" className="btn-secondary flex items-center justify-center">
+          明細CSVを取り込む
+        </Link>
+      </section>
       {!isDemo && (
         <button className="btn-secondary mt-3 w-full" onClick={signOut}>
           ログアウト

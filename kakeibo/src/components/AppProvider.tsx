@@ -6,7 +6,7 @@ import { DEFAULT_CATEGORIES } from "@/lib/defaults";
 import type { View } from "@/lib/labels";
 import { createLocalStore, createSupabaseStore, type Store } from "@/lib/store";
 import { configError, supabase } from "@/lib/supabase";
-import type { AccountType, Budget, Category, FixedCost, Transaction } from "@/lib/types";
+import type { AccountType, Budget, Category, FixedCost, ImportRule, Transaction } from "@/lib/types";
 import { Login } from "./Login";
 import { Shell } from "./Shell";
 import { TransactionSheet } from "./TransactionSheet";
@@ -20,6 +20,7 @@ type Data = {
   categories: Category[];
   fixedCosts: FixedCost[];
   budgets: Budget[];
+  rules: ImportRule[];
   /** 表示中の月を末尾とする直近6か月分 */
   transactions: Transaction[];
 };
@@ -55,10 +56,11 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : "不明な�
 
 async function loadData(store: Store, month: string): Promise<Data> {
   const loadCategories = () => store.list("categories");
-  const [firstCategories, fixedCosts, budgets, transactions] = await Promise.all([
+  const [firstCategories, fixedCosts, budgets, rules, transactions] = await Promise.all([
     loadCategories(),
     store.list("fixed_costs"),
     store.list("budgets"),
+    store.list("import_rules"),
     store.listTransactions(monthStart(addMonths(month, -5)), monthEnd(month)),
   ]);
   let categories = firstCategories;
@@ -75,6 +77,7 @@ async function loadData(store: Store, month: string): Promise<Data> {
     categories: categories.sort((a, b) => a.sort_order - b.sort_order),
     fixedCosts: fixedCosts.sort((a, b) => a.day_of_month - b.day_of_month),
     budgets,
+    rules,
     transactions,
   };
 }

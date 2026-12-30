@@ -149,11 +149,19 @@ const squash = (line: string) =>
     .replace(/\\/g, "¥")
     .replace(/(?<!\d)\s+|\s+(?!\d)/g, "");
 
-const nameKey = (s: string) =>
+/** 照合用の文字列。銀行の明細は小さいカナを使わない（キユウヨ）ため、大きいカナにそろえる */
+export const nameKey = (s: string) =>
   s
     .normalize("NFKC")
     .toUpperCase()
+    .replace(/[ァィゥェォッャュョヮ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 1))
     .replace(/[\s\-‐‑–—−ー・.,]/g, "");
+
+/** 店名などを含む文字から、辞書でカテゴリ名を推測する */
+export function guessCategory(text: string): Receipt["category"] | null {
+  const key = nameKey(text);
+  return STORES.find((s) => s.names.some((n) => key.includes(nameKey(n)))) ?? null;
+}
 
 /** text のどこかに word が含まれるか。読み違いを maxErrors 文字まで許す */
 function includesFuzzy(text: string, word: string, maxErrors: number): boolean {

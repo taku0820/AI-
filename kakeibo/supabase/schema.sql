@@ -53,6 +53,8 @@ create table if not exists public.transactions (
   foreign key (user_id, category_id) references public.categories (user_id, id) on delete set null (category_id),
   foreign key (user_id, fixed_cost_id) references public.fixed_costs (user_id, id) on delete set null (fixed_cost_id)
 );
+-- 明細CSVの元の摘要（重複チェック用。フェーズ4で追加）
+alter table public.transactions add column if not exists import_key text;
 create index if not exists transactions_user_date_idx on public.transactions (user_id, account_type, date desc);
 
 -- ===== 月ごとの予算 =====
@@ -66,7 +68,7 @@ create table if not exists public.budgets (
   unique (user_id, account_type, year_month)
 );
 
--- ===== 自動カテゴリ判定ルール（フェーズ4で使用） =====
+-- ===== 自動カテゴリ判定ルール =====
 create table if not exists public.import_rules (
   id          uuid primary key default gen_random_uuid(),
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
