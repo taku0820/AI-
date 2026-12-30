@@ -1,0 +1,57 @@
+export type EntryType = "income" | "expense";
+export type AccountType = "household" | "business";
+
+export type Category = {
+  id: string;
+  name: string;
+  type: EntryType;
+  account_type: AccountType;
+  icon: string;
+  color: string;
+  sort_order: number;
+};
+
+export type FixedCost = {
+  id: string;
+  name: string;
+  amount: number;
+  category_id: string | null;
+  account_type: AccountType;
+  payment_method: string;
+  day_of_month: number;
+  is_active: boolean;
+};
+
+export type Transaction = {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  amount: number;
+  type: EntryType;
+  category_id: string | null;
+  account_type: AccountType;
+  memo: string;
+  payment_method: string;
+  source: "manual" | "receipt" | "csv" | "fixed";
+  fixed_cost_id: string | null;
+  /** YYYY-MM。固定費をどの月の分として反映したか */
+  fixed_cost_month: string | null;
+  created_at: string;
+};
+
+export type Budget = {
+  id: string;
+  /** YYYY-MM */
+  year_month: string;
+  amount: number;
+  account_type: AccountType;
+};
+
+export type Tables = {
+  categories: Category;
+  fixed_costs: FixedCost;
+  transactions: Transaction;
+  budgets: Budget;
+};
+export type TableName = keyof Tables;
+export type NewRow<T extends TableName> = Omit<Tables[T], "id" | "created_at">;

@@ -1,0 +1,70 @@
+# 家計簿＋副業収支アプリ
+
+iPhone / Mac / Android のブラウザで使う、自分専用の家計簿です。
+
+| フェーズ | 内容 | 状態 |
+|---|---|---|
+| 1 | 記録・サマリー・グラフ・固定費・予算 | 完了 |
+| 2 | 副業収支の分離・確定申告用CSV | 未着手 |
+| 3 | レシート撮影で自動入力 | 未着手 |
+| 4 | 銀行・カード明細CSVの取り込み | 未着手 |
+| 5 | PWA・バックアップ・ダークモード・公開 | 未着手 |
+
+## 動かし方（Mac）
+
+Node.js 22 以上が必要です（`node -v` で確認。なければ https://nodejs.org からLTS版を入れます）。
+
+```bash
+cd kakeibo
+npm install
+npm run dev
+```
+
+http://localhost:3000 を開きます。Supabase を設定する前は**お試しモード**で動き、データはそのブラウザの中だけに保存されます。
+お試しモードのデータは、Supabase には引き継がれません。
+
+### iPhone / Android で確認する
+
+1. Mac とスマホを同じ Wi-Fi につなぐ
+2. `npm run dev` を止めて（Control + C）、`npm run phone` を実行する
+3. 別のターミナルで `ipconfig getifaddr en0` を実行し、Mac のIPアドレスを調べる
+4. スマホで `http://（IPアドレス）:3000` を開く
+
+Mac で受信接続の許可を聞かれたら「許可」を選びます。確認が終わったら Control + C で止めてください。
+
+## Supabase の設定（端末間でデータを共有する）
+
+1. https://supabase.com で無料アカウントを作り、「New project」でプロジェクトを作る（リージョンは Tokyo）
+2. 左メニューの **SQL Editor** に [`supabase/schema.sql`](supabase/schema.sql) の全文を貼り付けて **Run**
+3. **Authentication → Users → Add user → Create new user** で自分のメールアドレスとパスワードを登録する（Auto Confirm User はオン）
+4. **Authentication → Sign In / Providers** で **Allow new users to sign up** をオフにする（他人の登録を防ぐ）
+5. `cp .env.example .env.local` を実行し、`.env.local` に次の2つを貼り付ける
+   - `NEXT_PUBLIC_SUPABASE_URL`：Project URL（画面上部の **Connect** などに表示される `https://xxxx.supabase.co`）
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`：**Settings → API Keys** の Publishable key（`sb_publishable_` で始まるもの）
+6. アプリを起動し直してログインする
+
+`sb_secret_` で始まる Secret key は使いません。どこにも貼らないでください。
+
+## 使い方
+
+- **＋ボタン**：収入・支出を記録。記録をタップすると編集・削除できます
+- **ホーム**：収支、1日あたり使える額、予算の使用率、グラフ
+- **固定費**：登録しておき「○月に反映」でまとめて記録。31日指定は、短い月では月末日になります
+- **設定**：月の予算とカテゴリの編集
+
+「1日あたり使える額」は、予算があれば「予算 − 支出」、なければ「収入 − 支出」を、今日を含む残り日数で割った額です。
+
+## 無料枠の上限（2026年12月時点）
+
+| サービス | 主な上限 | 注意点 |
+|---|---|---|
+| [Supabase Free](https://supabase.com/pricing) | DB 500MB、ストレージ 1GB、転送量 5GB、稼働プロジェクト2つ | 約1週間ほとんど使わないと[一時停止](https://supabase.com/kb/faqs/platform/free-project-pausing)する。データは残り、管理画面から再開できる |
+| [Vercel Hobby](https://vercel.com/docs/limits/fair-use-guidelines) | 転送量 月100GB が目安 | 個人・非商用に限る。超過すると課金ではなく停止される |
+
+## 開発用コマンド
+
+```bash
+npm test        # 集計・保存処理のテスト
+npm run lint
+npm run build
+```
