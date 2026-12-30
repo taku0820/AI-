@@ -26,25 +26,55 @@ function threshold(gray: ArrayLike<number>): { level: number; contrast: number }
   return best;
 }
 
+/** 折れ線の、右に引っ込んでいる所をまっすぐにならす（凸包の片側） */
+function fillDents(edge: number[]): number[] {
+  const corners: number[] = [];
+  for (let i = 0; i < edge.length; i++) {
+    while (corners.length > 1) {
+      const [a, b] = corners.slice(-2);
+      if ((edge[b] - edge[a]) * (i - a) < (edge[i] - edge[a]) * (b - a)) break;
+      corners.pop();
+    }
+    corners.push(i);
+  }
+  const result = [...edge];
+  for (let n = 1; n < corners.length; n++) {
+    const [a, b] = [corners[n - 1], corners[n]];
+    for (let i = a; i <= b; i++) result[i] = edge[a] + ((edge[b] - edge[a]) * (i - a)) / (b - a);
+  }
+  return result;
+}
+
+/** 隣との明るさの差がこの割合より小さければ「なめらか」とみなす */
+const FLAT = 0.03;
+
 /**
- * 写真の中の一番大きな明るいかたまりを、レシートの紙とみなして返す。
- * 白い机の上などで紙と背景を区別できないときは null（写真全体をそのまま読む）。
+ * 写真の中の一番大きな、明るくてなめらかなかたまりを、レシートの紙とみなして返す。
+ * 布や木目のような背景は、紙と同じくらい明るくても、ざらざらしているので区別できる。
+ * 白くてなめらかな机の上などで区別できないときは null（写真全体をそのまま読む）。
  */
 export function findPaper(gray: ArrayLike<number>, w: number, h: number): Paper | null {
   const { level, contrast } = threshold(gray);
-  if (contrast < 1.4) return null;
+  // 明暗の差が小さい写真では、明るさは当てにせず、なめらかさだけで見分ける
+  const darkest = contrast < 1.4 ? -1 : level;
+  const isPaper = (i: number) => {
+    const v = gray[i];
+    const right = i % w < w - 1 ? gray[i + 1] : v;
+    const below = i + w < w * h ? gray[i + w] : v;
+    return v > darkest && Math.max(Math.abs(v - right), Math.abs(v - below)) < Math.max(v, 1) * FLAT;
+  };
 
   const seen = new Uint8Array(w * h);
   let paper: number[] = [];
   for (let start = 0; start < seen.length; start++) {
-    if (seen[start] || gray[start] <= level) continue;
+    if (seen[start] || !isPaper(start)) continue;
     const area = [start];
     seen[start] = 1;
     for (let n = 0; n < area.length; n++) {
       const i = area[n];
       const x = i % w;
       for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w])
-        if (j >= 0 && j < seen.length && !seen[j] && gray[j] > level) {
+        if (j >= 0 && j < seen.length && !seen[j] && isPaper(j)) {
           seen[j] = 1;
           area.push(j);
         }
@@ -66,17 +96,16 @@ export function findPaper(gray: ArrayLike<number>, w: number, h: number): Paper 
   }
   // 小さすぎるもの（光の反射など）や、すき間だらけのもの（紙ではない模様）は使わない
   const width = Math.max(...max) - Math.min(...min);
-  if (paper.length < w * h * 0.05 || paper.length < width * (bottom - top) * 0.4) return null;
+  if (paper.length < w * h * 0.03 || paper.length < width * (bottom - top) * 0.25) return null;
+  // 写真のほぼ全体なら、背景と区別できていない
+  if (width > w * 0.95 && bottom - top > h * 0.95) return null;
 
-  // 端に印刷された文字で紙が欠けて見えることがあるので、上下の行も見て広いほうに合わせる
-  const near = Math.max(2, Math.round(h / 60));
-  const range = (y: number) => [Math.max(top, y - near), Math.min(bottom, y + near + 1)] as const;
-  const rows = Array.from({ length: bottom - top }, (_, i) => range(top + i));
+  // 端に印刷された文字の所で紙が欠けて見えることがあるので、輪ゴムをかけるように、へこみを埋める。
+  // 紙のふちは黒い線になって残りやすいので、1画素だけ内側にする
   return {
     top,
     bottom,
-    // 紙のふちは黒い線になって残りやすいので、1画素だけ内側にする
-    left: rows.map(([a, b]) => Math.min(...min.slice(a, b)) + 1),
-    right: rows.map(([a, b]) => Math.max(...max.slice(a, b)) - 1),
+    left: fillDents(min.slice(top, bottom)).map((x) => x + 1),
+    right: fillDents(max.slice(top, bottom).map((x) => -x)).map((x) => -x - 1),
   };
 }

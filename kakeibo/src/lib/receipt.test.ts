@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseReceipt } from "./receipt";
+import { isTotalUnread, parseReceipt } from "./receipt";
 
 const read = (text: string) => parseReceipt(text, "2026-12-30");
 
@@ -70,7 +70,11 @@ describe("実物のレシートで見つかった読み違い", () => {
   const read = (text: string) => parseReceipt(text, "2026-12-30");
   const items = "2026年12月30日(水)09:58 ウ\n軽★大きなふり塩銀鮭弁当 598\n軽シロ Mタマ";
   it("ロゴのゴミがついた店名は辞書の名前にし、品名の「弁当」を店名にしない", () => {
-    expect(read(`3pヴ2ウェエブリイ\n松永店     TEL 084-939-6161\n${items}`)).toMatchObject({ store: "エブリイ", date: "2026-12-30", category: { household: "食費" } });
+    expect(read(`3pヴ2ウェエブリイ\n松永店     TEL 084-939-6161\n${items}`)).toMatchObject({
+      store: "エブリイ",
+      date: "2026-12-30",
+      category: { household: "食費" },
+    });
     expect(read(`ーー 等v\n${items}`).store).not.toContain("弁当");
   });
   it("ロゴが読めなくても、自社商品の名前から店が分かる", () => {
@@ -80,5 +84,14 @@ describe("実物のレシートで見つかった読み違い", () => {
     expect(read("小計 ¥3,452\n合計 ¥10")).toMatchObject({ amount: null, otherAmounts: [3452, 10] });
     expect(read("小計 ¥3,452\n合計 ¥3,728").amount).toBe(3728);
     expect(read("小計 ¥3,000\n割引 ¥500\n合計 ¥2,500").amount).toBe(2500);
+  });
+  it("小計のほうを読み違えていれば、2か所にある合計を信じる", () => {
+    expect(read("小計 ¥9,452\n8%対象 ¥3,728\n内8%税 ¥276\n合計 ¥3,728").amount).toBe(3728);
+  });
+  it("合計の行の金額が読めていないことに気づく", () => {
+    for (const l of ["合計/ 18点    ギ\\3. アグ8", "含計/ 18点          \\3. アブ8", "合計"])
+      expect(isTotalUnread(l)).toBe(true);
+    for (const l of ["合計/ 18点  \\3, 728", "お買上合計 ￥2,558", "小計", "合計点数", "お預り"])
+      expect(isTotalUnread(l)).toBe(false);
   });
 });
