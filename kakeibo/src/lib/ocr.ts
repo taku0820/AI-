@@ -1,27 +1,62 @@
 import type { Worker } from "tesseract.js";
+import { findPaper } from "./paper";
 
 const TIMEOUT_MS = 90_000;
+/** 切り出したレシートを、この幅にそろえて読む */
+const PAPER_WIDTH = 1200;
 
-/** 影や照明のムラを消して、文字だけが黒く残る画像にする */
-async function prepare(file: Blob): Promise<HTMLCanvasElement> {
-  const image = await createImageBitmap(file);
-  // 小さすぎると読めず、大きすぎるとスマホのメモリが足りなくなる
-  const scale = Math.min(1, 1600 / image.width, Math.sqrt(6_000_000 / (image.width * image.height)));
-  const w = Math.max(1, Math.round(image.width * scale));
-  const h = Math.max(1, Math.round(image.height * scale));
+const toGray = (p: Uint8ClampedArray) => {
+  const gray = new Float32Array(p.length / 4);
+  for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
+  return gray;
+};
+
+function draw(image: ImageBitmap, sx: number, sy: number, sw: number, sh: number, w: number, h: number) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("この端末では画像を処理できません");
   ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(image, 0, 0, w, h);
-  image.close();
+  ctx.drawImage(image, sx, sy, sw, sh, 0, 0, w, h);
+  return { canvas, ctx, pixels: ctx.getImageData(0, 0, w, h) };
+}
 
-  const pixels = ctx.getImageData(0, 0, w, h);
+/** レシートの紙だけを切り出し、影や照明のムラを消して、文字だけが黒く残る画像にする */
+async function prepare(file: Blob): Promise<HTMLCanvasElement> {
+  const image = await createImageBitmap(file);
+
+  // 紙を探すのは小さい画像で十分
+  const shrink = Math.min(1, 320 / Math.max(image.width, image.height));
+  const sw = Math.max(1, Math.round(image.width * shrink));
+  const sh = Math.max(1, Math.round(image.height * shrink));
+  const paper = findPaper(toGray(draw(image, 0, 0, image.width, image.height, sw, sh).pixels.data), sw, sh);
+  const [zx, zy] = [image.width / sw, image.height / sh];
+  const box = paper
+    ? { x: Math.min(...paper.left), y: paper.top, right: Math.max(...paper.right), bottom: paper.bottom }
+    : { x: 0, y: 0, right: sw, bottom: sh };
+  const [bw, bh] = [(box.right - box.x) * zx, (box.bottom - box.y) * zy];
+
+  // 小さすぎると読めず、大きすぎるとスマホのメモリが足りなくなる。細いレシートは少し拡大する
+  const scale = Math.min(paper ? 2 : 1, (paper ? PAPER_WIDTH : 1600) / bw, Math.sqrt(6_000_000 / (bw * bh)));
+  const w = Math.max(1, Math.round(bw * scale));
+  const h = Math.max(1, Math.round(bh * scale));
+  const { canvas, ctx, pixels } = draw(image, box.x * zx, box.y * zy, bw, bh, w, h);
+  image.close();
   const p = pixels.data;
-  const gray = new Float32Array(w * h);
-  for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * p[i * 4] + 0.587 * p[i * 4 + 1] + 0.114 * p[i * 4 + 2];
+  const gray = toGray(p);
+
+  // 紙の外側は、机の模様を文字と間違えないよう、その行の紙と同じ明るさで塗る
+  if (paper)
+    for (let y = 0; y < h; y++) {
+      const row = Math.min(paper.left.length - 1, Math.floor((y / h) * paper.left.length));
+      const left = Math.round(((paper.left[row] - box.x) / (box.right - box.x)) * w);
+      const right = Math.round(((paper.right[row] - box.x) / (box.right - box.x)) * w);
+      const line = gray.subarray(y * w, (y + 1) * w);
+      const mean = line.subarray(left, right).reduce((a, b) => a + b, 0) / Math.max(1, right - left);
+      line.fill(mean, 0, left);
+      line.fill(mean, right);
+    }
 
   // 積分画像を使い、各点の周囲の平均の明るさ（＝紙の明るさ）をすばやく求める
   const W = w + 1;

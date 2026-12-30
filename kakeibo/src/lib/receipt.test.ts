@@ -65,3 +65,20 @@ describe("レシートの解析（書式の違い）", () => {
     expect(read("|| ~ 、\n")).toEqual({ date: null, amount: null, store: null, category: {}, otherAmounts: [] });
   });
 });
+
+describe("実物のレシートで見つかった読み違い", () => {
+  const read = (text: string) => parseReceipt(text, "2026-12-30");
+  const items = "2026年12月30日(水)09:58 ウ\n軽★大きなふり塩銀鮭弁当 598\n軽シロ Mタマ";
+  it("ロゴのゴミがついた店名は辞書の名前にし、品名の「弁当」を店名にしない", () => {
+    expect(read(`3pヴ2ウェエブリイ\n松永店     TEL 084-939-6161\n${items}`)).toMatchObject({ store: "エブリイ", date: "2026-12-30", category: { household: "食費" } });
+    expect(read(`ーー 等v\n${items}`).store).not.toContain("弁当");
+  });
+  it("ロゴが読めなくても、自社商品の名前から店が分かる", () => {
+    expect(read(`mmm\n${items}\n軽エブリイ木綿とうふ`).store).toBe("エブリイ");
+  });
+  it("小計よりずっと小さい金額は合計にしない", () => {
+    expect(read("小計 ¥3,452\n合計 ¥10")).toMatchObject({ amount: null, otherAmounts: [3452, 10] });
+    expect(read("小計 ¥3,452\n合計 ¥3,728").amount).toBe(3728);
+    expect(read("小計 ¥3,000\n割引 ¥500\n合計 ¥2,500").amount).toBe(2500);
+  });
+});
