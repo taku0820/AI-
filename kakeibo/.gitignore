@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# レシート読み取りの部品（scripts/copy-ocr.mjs が自動でコピーする）
+/public/ocr/

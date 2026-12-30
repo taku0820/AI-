@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { monthOf, monthStart, today } from "@/lib/date";
 import { PAYMENT_METHODS } from "@/lib/defaults";
 import { LABELS, VIEW_NAMES } from "@/lib/labels";
 import { parseAmount } from "@/lib/money";
+import type { Receipt } from "@/lib/receipt";
 import type { AccountType, EntryType, Transaction } from "@/lib/types";
 import { useApp } from "./AppProvider";
+import { ReceiptReader } from "./ReceiptReader";
 import { AmountInput, CategoryPicker, FormSheet, SelectField } from "./ui";
 
 export function TransactionSheet({ tx, onClose }: { tx?: Transaction; onClose: () => void }) {
@@ -14,6 +16,34 @@ export function TransactionSheet({ tx, onClose }: { tx?: Transaction; onClose: (
   const [account, setAccount] = useState<AccountType>(tx?.account_type ?? currentAccount);
   const [type, setType] = useState<EntryType>(tx?.type ?? "expense");
   const defaultDate = tx?.date ?? (monthOf(today()) === month ? today() : monthStart(month));
+
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const fieldsRef = useRef<HTMLDivElement>(null);
+  /** 自動で入れた値。手で直された欄を上書きしないために覚えておく */
+  const autoFilled = useRef<Record<string, string>>({});
+
+  function fill(name: string, value: string, force = false) {
+    const field = fieldsRef.current?.closest("form")?.elements.namedItem(name);
+    if (!(field instanceof HTMLInputElement || field instanceof RadioNodeList)) return;
+    const untouched = field.value === "" || field.value === (autoFilled.current[name] ?? "");
+    if (!untouched && !force) return;
+    field.value = value;
+    if (field instanceof HTMLInputElement) field.setCustomValidity("");
+    autoFilled.current[name] = value;
+  }
+
+  // 家計/副業を切り替えたときも、その区分に合うカテゴリを選び直す
+  useEffect(() => {
+    if (!receipt) return;
+    autoFilled.current.date ??= defaultDate;
+    // 撮り直したとき前のレシートの値が残らないよう、読めなかった欄は初期値に戻す
+    fill("date", receipt.date ?? defaultDate);
+    fill("amount", receipt.amount?.toString() ?? "");
+    fill("memo", receipt.store?.slice(0, 200) ?? "");
+    const guess = receipt.category[account];
+    const category = categories.find((c) => c.account_type === account && c.type === "expense" && c.name === guess);
+    if (type === "expense" && category) fill("category_id", category.id);
+  }, [receipt, account, type, categories, defaultDate]);
 
   return (
     <FormSheet
@@ -35,7 +65,7 @@ export function TransactionSheet({ tx, onClose }: { tx?: Transaction; onClose: (
           tx
             ? store.update("transactions", tx.id, values)
             : store.insert("transactions", [
-                { ...values, source: "manual", fixed_cost_id: null, fixed_cost_month: null },
+                { ...values, source: receipt ? "receipt" : "manual", fixed_cost_id: null, fixed_cost_month: null },
               ]),
         );
       }}
@@ -45,7 +75,16 @@ export function TransactionSheet({ tx, onClose }: { tx?: Transaction; onClose: (
           confirm("この記録を削除しますか？") && mutate(() => store.remove("transactions", tx.id), "削除しました"))
       }
     >
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label="家計か副業か">
+      {!tx && (
+        <ReceiptReader
+          onRead={(r) => {
+            setType("expense");
+            setReceipt(r);
+          }}
+          onPickAmount={(n) => fill("amount", String(n), true)}
+        />
+      )}
+      <div ref={fieldsRef} className="grid grid-cols-2 gap-2" role="group" aria-label="家計か副業か">
         {(["household", "business"] as const).map((a) => (
           <button
             key={a}
