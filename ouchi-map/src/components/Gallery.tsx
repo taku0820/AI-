@@ -1,10 +1,13 @@
 import { useRef, useState } from "react";
+import { Link } from "react-router";
 import { photosOf, register, trash } from "../lib/actions";
 import { prepare } from "../lib/image";
 import { getQuality } from "../lib/settings";
 import type { Photo as PhotoRow } from "../lib/types";
+import { MarkedPhoto } from "./MarkedPhoto";
 import { useApp } from "./context";
 import { Photo, Sheet } from "./ui";
+import { usePins } from "./usePins";
 
 /** 場所か持ち物の写真。追加・代表の変更・削除ができる */
 export function Gallery({ owner, alt }: { owner: { place_id: string } | { item_id: string }; alt: string }) {
@@ -15,11 +18,12 @@ export function Gallery({ owner, alt }: { owner: { place_id: string } | { item_i
   const [key, id] = Object.entries(owner)[0] as ["place_id" | "item_id", string];
   const photos = photosOf(data.photos, key, id);
   const cover = photos[0];
+  const pins = usePins(cover?.id);
   const selected = photos.find((p) => p.id === open);
 
   async function add(file: File) {
     setBusy(true);
-    await run(async () => register(backend, raw, { photo: { image: await prepare(file, getQuality()), owner } }), "写真を追加しました");
+    await run(async () => void (await register(backend, raw, { photo: { image: await prepare(file, getQuality()), owner } })), "写真を追加しました");
     setBusy(false);
   }
   const makeCover = (photo: PhotoRow) =>
@@ -31,17 +35,32 @@ export function Gallery({ owner, alt }: { owner: { place_id: string } | { item_i
 
   return (
     <section aria-label="写真">
-      {cover && (
+      {cover && key === "place_id" && (
+        <Link to={`/photo/${cover.id}`} className="block rounded-xl bg-soft" aria-label={`${alt}の写真を大きく見る`}>
+          <MarkedPhoto photo={cover} alt={`${alt}の写真`} pins={pins} imageClass="max-h-[46dvh]" />
+          <span className="block p-2 text-center text-sm font-bold text-accent">
+            {pins.length ? `印 ${pins.length}個・押して大きく見る` : readOnly ? "押して大きく見る" : "押して、物の位置に印を付ける"}
+          </span>
+        </Link>
+      )}
+      {cover && key === "item_id" && (
         <button className="block w-full" onClick={() => setOpen(cover.id)} aria-label={`${alt}の写真を大きく見る`}>
           <Photo photo={cover} size="full" alt={`${alt}の写真`} className="max-h-[46dvh] min-h-40 w-full rounded-xl bg-soft object-contain" />
         </button>
       )}
       <div className="mt-2 flex flex-wrap gap-2">
-        {photos.slice(1).map((p) => (
-          <button key={p.id} onClick={() => setOpen(p.id)} aria-label="写真を大きく見る">
-            <Photo photo={p} size="thumb" alt="" className="size-16 rounded-lg object-cover" />
-          </button>
-        ))}
+        {photos.slice(1).map((p) => {
+          const small = <Photo photo={p} size="thumb" alt="" className="size-16 rounded-lg object-cover" />;
+          return key === "place_id" ? (
+            <Link key={p.id} to={`/photo/${p.id}`} aria-label="別の写真を大きく見る">
+              {small}
+            </Link>
+          ) : (
+            <button key={p.id} onClick={() => setOpen(p.id)} aria-label="写真を大きく見る">
+              {small}
+            </button>
+          );
+        })}
         {!readOnly && (
           <button className="btn h-16" disabled={busy} onClick={() => input.current?.click()}>
             {busy ? "保存中…" : "＋ 写真を追加"}

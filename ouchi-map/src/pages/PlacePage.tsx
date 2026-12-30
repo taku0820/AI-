@@ -1,15 +1,17 @@
 import { useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { Gallery } from "../components/Gallery";
 import { useApp } from "../components/context";
-import { AddPlace, Breadcrumbs, ItemList, PlacePicker, PlaceRow, Sheet } from "../components/ui";
-import { trashPlace } from "../lib/actions";
+import { AddPlace, Breadcrumbs, Icon, ItemList, PlacePicker, PlaceRow, Sheet } from "../components/ui";
+import { confirmItems, trashPlace } from "../lib/actions";
+import { daysAgo } from "../lib/names";
 import { childPlaces, subtreeIds } from "../lib/tree";
 
 export function PlacePage() {
   const { id = "" } = useParams();
   const { backend, data, run, readOnly } = useApp();
   const navigate = useNavigate();
+  const [now] = useState(() => Date.now());
   const [panel, setPanel] = useState<"name" | "move" | "empty" | null>(null);
   const place = data.places.find((p) => p.id === id);
   if (!place) return <p>この場所は見つかりません。消されたか、別の家の場所です。</p>;
@@ -31,7 +33,17 @@ export function PlacePage() {
       <Gallery key={id} owner={{ place_id: id }} alt={place.name} />
 
       <h2 className="heading">入っている物（{items.length}点）</h2>
-      {items.length ? <ItemList key={id} items={items} hidePlace /> : <p className="text-sm text-sub">まだありません。「撮影」から登録できます。</p>}
+      {items.length > 0 && !readOnly && (
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          <button className="btn" onClick={() => void run(() => confirmItems(backend, items), "中身を確認済みにしました")}>
+            中身を確認した
+          </button>
+          <span className="text-sm text-sub">
+            いちばん古い確認：{daysAgo(items.reduce((a, i) => (i.checked_at < a ? i.checked_at : a), items[0]!.checked_at), now)}
+          </span>
+        </div>
+      )}
+      {items.length ? <ItemList key={`items-${id}`} items={items} hidePlace selectable /> : <p className="text-sm text-sub">まだありません。「撮影」から登録できます。</p>}
 
       <h2 className="heading">中の場所</h2>
       <ul className="mb-3">
@@ -39,10 +51,14 @@ export function PlacePage() {
           <PlaceRow key={p.id} place={p} />
         ))}
       </ul>
-      <AddPlace key={id} parentId={id} />
+      <AddPlace key={`add-${id}`} parentId={id} />
 
+      <Link to={`/qr?place=${id}`} className="btn mt-8 w-full">
+        <Icon name="qr" />
+        QRコードを印刷
+      </Link>
       {!readOnly && (
-        <div className="mt-8 grid grid-cols-3 gap-2">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           <button className="btn px-2" onClick={() => setPanel("name")}>
             名前を変更
           </button>

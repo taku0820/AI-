@@ -1,7 +1,7 @@
 import type { Backend } from "./backend";
 import { capacity } from "./capacity";
 import type { Prepared } from "./image";
-import type { Item, Photo, Place, Snapshot, Table } from "./types";
+import type { Item, Marker, Photo, Place, Snapshot, Table } from "./types";
 import { uuid } from "./util";
 
 /** 画面に出すデータ。ゴミ箱の物を除き、消えた場所を指しているものは「場所なし」にする */
@@ -9,11 +9,17 @@ export function visible(s: Snapshot): Snapshot {
   const places = s.places.filter((p) => !p.deleted_at);
   const placeIds = new Set(places.map((p) => p.id));
   const known = (id: string | null) => (id && placeIds.has(id) ? id : null);
+  const items = s.items.filter((i) => !i.deleted_at).map((i) => ({ ...i, place_id: known(i.place_id) }));
+  const photos = s.photos.filter((p) => !p.deleted_at);
+  const itemPlace = new Map(items.map((i) => [i.id, i.place_id]));
+  const photoPlace = new Map(photos.map((p) => [p.id, p.place_id]));
   return {
     ...s,
     places: places.map((p) => ({ ...p, parent_id: known(p.parent_id) })),
-    items: s.items.filter((i) => !i.deleted_at).map((i) => ({ ...i, place_id: known(i.place_id) })),
-    photos: s.photos.filter((p) => !p.deleted_at),
+    items,
+    photos,
+    // 別の場所へ移した物の印は隠す。元の場所に戻せば、また出る
+    markers: s.markers.filter((m) => itemPlace.get(m.item_id) && itemPlace.get(m.item_id) === photoPlace.get(m.photo_id)),
   };
 }
 
@@ -26,6 +32,20 @@ export const photosOf = (photos: Photo[], key: "place_id" | "item_id", id: strin
 export const itemCover = (photos: Photo[], item: Item): Photo | undefined =>
   photosOf(photos, "item_id", item.id)[0] ?? (item.place_id ? photosOf(photos, "place_id", item.place_id)[0] : undefined);
 
+/** 収納の写真の中で、その物に付けた印。代表の写真を優先する */
+export function itemMarker(s: Snapshot, item: Item): { photo: Photo; marker: Marker } | undefined {
+  if (!item.place_id) return undefined;
+  for (const photo of photosOf(s.photos, "place_id", item.place_id)) {
+    const marker = s.markers.find((m) => m.photo_id === photo.id && m.item_id === item.id);
+    if (marker) return { photo, marker };
+  }
+  return undefined;
+}
+
+/** どこにも付けていない写真 */
+export const inboxPhotos = (s: Snapshot) =>
+  s.photos.filter((p) => !p.place_id && !p.item_id).sort((a, b) => a.created_at.localeCompare(b.created_at));
+
 const now = () => new Date().toISOString();
 
 export const newPlace = (name: string, parentId: string | null, order = 0): Place => ({
@@ -33,6 +53,7 @@ export const newPlace = (name: string, parentId: string | null, order = 0): Plac
   parent_id: parentId,
   name: name.trim(),
   sort_order: order,
+  qr_token: uuid(),
   created_at: now(),
   deleted_at: null,
 });
@@ -42,6 +63,10 @@ export const newItem = (name: string, placeId: string | null, note = ""): Item =
   place_id: placeId,
   name: name.trim(),
   note: note.trim(),
+  is_favorite: false,
+  aliases: [],
+  tags: [],
+  checked_at: now(),
   created_at: now(),
   deleted_at: null,
 });
@@ -51,14 +76,15 @@ export const photoPaths = (householdId: string, id: string) => ({
   thumb_path: `${householdId}/${id}/thumb`,
 });
 
-type Owner = { place_id: string } | { item_id: string };
+/** どちらもなければ「未整理ボックス」に入る */
+export type Owner = { place_id?: string; item_id?: string };
 
 /** 写真を送ってから、持ち物と写真を記録する。途中で失敗したら送った分を片付ける */
 export async function register(
   backend: Backend,
   snapshot: Snapshot,
   { items = [], photo }: { items?: Item[]; photo?: { image: Prepared; owner: Owner } },
-): Promise<void> {
+): Promise<Photo | null> {
   if (photo && capacity(snapshot.photos).level === "stop")
     throw new Error("写真の容量が上限に近いため保存できません。設定のゴミ箱を空にするか、不要な写真を消してください");
   const row: Photo | null = photo
@@ -88,6 +114,7 @@ export async function register(
       itemsSaved = true;
     }
     if (row) await backend.insert("photos", [row]);
+    return row;
   } catch (e) {
     if (itemsSaved) await backend.remove("items", items.map((i) => i.id)).catch(() => {});
     if (row) await backend.files.remove([row.path, row.thumb_path]).catch(() => {});
@@ -113,6 +140,59 @@ export async function restore(backend: Backend, snapshot: Snapshot, table: Table
   return backend.update(table, [id], { deleted_at: null });
 }
 
+/** まとめて移動する。戻り値は、それぞれを元の場所へ戻す処理 */
+export async function moveItems(backend: Backend, items: Item[], to: string | null) {
+  const moving = items.filter((i) => i.place_id !== to);
+  if (!moving.length) return;
+  await backend.update("items", moving.map((i) => i.id), { place_id: to, checked_at: now() });
+  return async () => {
+    // 元の場所と確認日が同じ物は、1回の通信でまとめて戻す
+    const groups = new Map<string, Item[]>();
+    for (const i of moving) {
+      const key = `${i.place_id}|${i.checked_at}`;
+      groups.set(key, [...(groups.get(key) ?? []), i]);
+    }
+    await Promise.all(
+      [...groups.values()].map((g) =>
+        backend.update("items", g.map((i) => i.id), { place_id: g[0]!.place_id, checked_at: g[0]!.checked_at }),
+      ),
+    );
+  };
+}
+
+export const confirmItems = (backend: Backend, items: Item[]) =>
+  backend.update("items", items.map((i) => i.id), { checked_at: now() });
+
+/** 未整理の写真を、持ち物か場所に付ける */
+export async function fileInboxPhoto(backend: Backend, photoId: string, items: Item[], owner: Owner) {
+  if (items.length) await backend.insert("items", items);
+  try {
+    await backend.update("photos", [photoId], owner);
+  } catch (e) {
+    if (items.length) await backend.remove("items", items.map((i) => i.id)).catch(() => {});
+    throw e;
+  }
+}
+
+/** 写真に印を付ける。名前だけなら、その場所の持ち物として新しく登録する */
+export async function addMarker(
+  backend: Backend,
+  photo: Photo,
+  at: { x: number; y: number },
+  target: { item: Item } | { name: string },
+) {
+  const item = "item" in target ? target.item : newItem(target.name, photo.place_id);
+  const isNew = !("item" in target);
+  if (isNew) await backend.insert("items", [item]);
+  try {
+    await backend.insert("markers", [{ id: uuid(), photo_id: photo.id, item_id: item.id, ...at, created_at: now() }]);
+  } catch (e) {
+    // 印だけ失敗したとき、押し直して同じ物が二重にできないようにする
+    if (isNew) await backend.remove("items", [item.id]).catch(() => {});
+    throw e;
+  }
+}
+
 /** 場所の中身を別の場所へ移してから、場所をゴミ箱に入れる。戻り値は取り消し用の処理 */
 export async function trashPlace(backend: Backend, shown: Snapshot, id: string, moveTo: string | null) {
   const items = shown.items.filter((i) => i.place_id === id).map((i) => i.id);
@@ -132,6 +212,9 @@ export async function purge(backend: Backend, snapshot: Snapshot, table: Table, 
   const photos = snapshot.photos.filter((p) =>
     table === "photos" ? p.id === id : table === "items" ? p.item_id === id : p.place_id === id,
   );
+  const photoIds = new Set(photos.map((p) => p.id));
+  const markers = snapshot.markers.filter((m) => photoIds.has(m.photo_id) || (table === "items" && m.item_id === id));
+  if (markers.length) await backend.remove("markers", markers.map((m) => m.id));
   if (photos.length) {
     await backend.files.remove(photos.flatMap((p) => [p.path, p.thumb_path]));
     await backend.remove("photos", photos.map((p) => p.id));
@@ -158,7 +241,7 @@ export function trashEntries(s: Snapshot): TrashEntry[] {
   for (const p of s.photos)
     if (p.deleted_at && !gone.has(p.item_id ?? p.place_id ?? "")) {
       const owner = s.items.find((i) => i.id === p.item_id)?.name || s.places.find((x) => x.id === p.place_id)?.name;
-      entries.push({ table: "photos", id: p.id, label: `写真：${owner || "名前なし"}`, deletedAt: p.deleted_at });
+      entries.push({ table: "photos", id: p.id, label: `写真：${owner || (p.item_id ? "名前なし" : "未整理")}`, deletedAt: p.deleted_at });
     }
   return entries.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
 }

@@ -7,5 +7,6 @@ test-results
 playwright-report
 .DS_Store
 # アプリから書き出したバックアップには家の写真が入る
-ouchi-backup-*.json
+ouchi-backup-*
+ouchi-list-*
 .wrangler

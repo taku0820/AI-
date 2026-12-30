@@ -42,7 +42,7 @@ export function Shell() {
     <div className="mx-auto min-h-dvh max-w-5xl md:flex">
       <nav
         aria-label="メニュー"
-        className="fixed inset-x-0 bottom-0 z-10 flex items-center gap-1 border-t border-line bg-page px-2 pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:items-stretch md:border-t-0 md:border-r md:p-4"
+        className="fixed inset-x-0 bottom-0 z-10 flex print:hidden items-center gap-1 border-t border-line bg-page px-2 pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:items-stretch md:border-t-0 md:border-r md:p-4"
       >
         <Tab to="/" icon="home">
           ホーム
@@ -61,16 +61,16 @@ export function Shell() {
           その他
         </Tab>
       </nav>
-      <main className="mx-auto w-full max-w-2xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8">
+      <main className="mx-auto w-full max-w-2xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[calc(7rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 print:max-w-none print:p-0">
         {offlineSince && (
-          <p role="status" className="mb-4 rounded-xl bg-soft p-3 text-sm">
+          <p role="status" className="mb-4 print:hidden rounded-xl bg-soft p-3 text-sm">
             通信できないため、
             {offlineSince.toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" })}
             時点の内容を表示しています。見ることと探すことはできます。
           </p>
         )}
         {isDemo && (
-          <p className="mb-4 rounded-xl bg-soft p-3 text-sm">お試しモード：データはこのブラウザの中だけに保存されます。</p>
+          <p className="mb-4 print:hidden rounded-xl bg-soft p-3 text-sm">お試しモード：データはこのブラウザの中だけに保存されます。</p>
         )}
         <Outlet />
       </main>

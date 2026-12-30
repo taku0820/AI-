@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { itemCover, newPlace, photosOf } from "../lib/actions";
+import { confirmItems, itemCover, itemMarker, moveItems, newPlace, photosOf, trash } from "../lib/actions";
 import { childPlaces, placeChain, placePath, subtreeIds } from "../lib/tree";
 import type { Item, Photo as PhotoRow, Place } from "../lib/types";
 import { useApp } from "./context";
@@ -13,6 +13,8 @@ const PATHS = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   place: "M12 21s7-6.3 7-11.5a7 7 0 1 0-14 0C5 14.700 12 21 12 21zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z",
   close: "M6 6l12 12M18 6 6 18",
+  star: "M12 4l2.4 5.1 5.6.7-4.1 3.9 1.1 5.6-5-2.8-5 2.8 1.1-5.6L4 9.8l5.6-.7z",
+  qr: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2",
 };
 export type IconName = keyof typeof PATHS;
 
@@ -31,10 +33,24 @@ export const Icon = ({ name }: { name: IconName }) => (
   </svg>
 );
 
-export function Photo({ photo, size, alt, className = "" }: { photo: PhotoRow; size: "full" | "thumb"; alt: string; className?: string }) {
+export function Photo({
+  photo,
+  size,
+  alt,
+  className = "",
+  crop,
+}: {
+  photo: PhotoRow;
+  size: "full" | "thumb";
+  alt: string;
+  className?: string;
+  /** この位置（0〜1）のまわりだけを、正方形に切り抜いて見せる */
+  crop?: { x: number; y: number };
+}) {
   const { backend } = useApp();
   const path = size === "full" ? photo.path : photo.thumb_path;
   const [loaded, setLoaded] = useState<{ path: string; url: string | null } | null>(null);
+  const [ratio, setRatio] = useState(1);
   useEffect(() => {
     let url: string | null = null;
     let stopped = false;
@@ -53,6 +69,23 @@ export function Photo({ photo, size, alt, className = "" }: { photo: PhotoRow; s
   }, [backend, path]);
 
   const current = loaded?.path === path ? loaded : null;
+  if (current?.url && crop) {
+    // 短い辺の約4割が枠いっぱいになる大きさにし、端では写真の外が見えないようにずらす
+    const w = 2.5 * Math.max(1, ratio);
+    const h = 2.5 * Math.max(1, 1 / ratio);
+    const shift = (at: number, length: number) => `${Math.min(0, Math.max(1 - length, 0.5 - at * length)) * 100}%`;
+    return (
+      <span className={`relative block overflow-hidden ${className}`}>
+        <img
+          src={current.url}
+          alt={alt}
+          onLoad={(e) => setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
+          className="absolute max-w-none"
+          style={{ width: `${w * 100}%`, height: `${h * 100}%`, left: shift(crop.x, w), top: shift(crop.y, h) }}
+        />
+      </span>
+    );
+  }
   if (current?.url) return <img src={current.url} alt={alt} className={className} />;
   return (
     <span className={`grid place-items-center bg-soft text-xs text-sub ${className}`}>
@@ -61,10 +94,10 @@ export function Photo({ photo, size, alt, className = "" }: { photo: PhotoRow; s
   );
 }
 
-function Thumb({ photo, icon }: { photo: PhotoRow | undefined; icon: IconName }) {
+function Thumb({ photo, icon, crop }: { photo: PhotoRow | undefined; icon: IconName; crop?: { x: number; y: number } }) {
   const box = "size-14 shrink-0 rounded-lg";
   return photo ? (
-    <Photo photo={photo} size="thumb" alt="" className={`${box} object-cover`} />
+    <Photo photo={photo} size="thumb" alt="" crop={crop} className={`${box} object-cover`} />
   ) : (
     <span className={`${box} grid place-items-center bg-tint text-accent`}>
       <Icon name={icon} />
@@ -74,16 +107,35 @@ function Thumb({ photo, icon }: { photo: PhotoRow | undefined; icon: IconName })
 
 const ROW = "flex items-center gap-3 border-b border-line py-2";
 
-export function ItemRow({ item, hidePlace }: { item: Item; hidePlace?: boolean }) {
+export function ItemThumb({ item }: { item: Item }) {
+  const { data } = useApp();
+  const own = photosOf(data.photos, "item_id", item.id)[0];
+  // 物の写真がなければ、収納の写真から印のまわりを切り抜く
+  const marked = own ? undefined : itemMarker(data, item);
+  return <Thumb photo={own ?? marked?.photo ?? itemCover(data.photos, item)} crop={marked?.marker} icon="box" />;
+}
+
+function ItemText({ item, hidePlace }: { item: Item; hidePlace?: boolean }) {
   const { data } = useApp();
   return (
+    <span className="min-w-0 flex-1">
+      <span className={`block truncate ${item.name ? "" : "text-sub"}`}>{item.name || "名前なし"}</span>
+      {!hidePlace && <span className="block text-sm text-sub">{placePath(data.places, item.place_id)}</span>}
+    </span>
+  );
+}
+
+export function ItemRow({ item, hidePlace, onOpen }: { item: Item; hidePlace?: boolean; onOpen?: () => void }) {
+  return (
     <li>
-      <Link to={`/item/${item.id}`} className={ROW}>
-        <Thumb photo={itemCover(data.photos, item)} icon="box" />
-        <span className="min-w-0">
-          <span className={`block truncate ${item.name ? "" : "text-sub"}`}>{item.name || "名前なし"}</span>
-          {!hidePlace && <span className="block text-sm text-sub">{placePath(data.places, item.place_id)}</span>}
-        </span>
+      <Link to={`/item/${item.id}`} className={ROW} onClick={onOpen}>
+        <ItemThumb item={item} />
+        <ItemText item={item} hidePlace={hidePlace} />
+        {item.is_favorite && (
+          <span role="img" aria-label="お気に入り" className="text-accent">
+            ★
+          </span>
+        )}
       </Link>
     </li>
   );
@@ -114,19 +166,114 @@ export function PlaceRow({ place, showPath }: { place: Place; showPath?: boolean
 
 const STEP = 60;
 /** 数が多いときは分けて表示する。写真の読み込みも表示した分だけになる */
-export function ItemList({ items, hidePlace }: { items: Item[]; hidePlace?: boolean }) {
+export function ItemList({
+  items,
+  hidePlace,
+  selectable,
+  onOpen,
+}: {
+  items: Item[];
+  hidePlace?: boolean;
+  /** 選んでまとめて操作できるようにする */
+  selectable?: boolean;
+  onOpen?: (item: Item) => void;
+}) {
+  const { backend, run, readOnly } = useApp();
   const [limit, setLimit] = useState(STEP);
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const [moving, setMoving] = useState(false);
+  const chosen = selected ? items.filter((i) => selected.has(i.id)) : [];
+  const finish = (ok: boolean) => ok && setSelected(null);
+
   return (
     <>
+      {selectable && !readOnly && items.length > 0 && (
+        <div className="mb-1 flex flex-wrap gap-2">
+          <button className="btn" onClick={() => setSelected(selected ? null : new Set())}>
+            {selected ? "選ぶのをやめる" : "選んでまとめて操作"}
+          </button>
+          {selected && (
+            <button
+              className="btn"
+              onClick={() => setSelected(chosen.length === items.length ? new Set() : new Set(items.map((i) => i.id)))}
+            >
+              {chosen.length === items.length ? "すべて外す" : `すべて選ぶ（${items.length}点）`}
+            </button>
+          )}
+        </div>
+      )}
       <ul>
-        {items.slice(0, limit).map((i) => (
-          <ItemRow key={i.id} item={i} hidePlace={hidePlace} />
-        ))}
+        {items.slice(0, limit).map((i) =>
+          selected ? (
+            <li key={i.id}>
+              <label className={ROW}>
+                <input
+                  type="checkbox"
+                  className="size-6 shrink-0 accent-accent"
+                  checked={selected.has(i.id)}
+                  onChange={() => {
+                    const next = new Set(selected);
+                    if (!next.delete(i.id)) next.add(i.id);
+                    setSelected(next);
+                  }}
+                />
+                <ItemThumb item={i} />
+                <ItemText item={i} hidePlace={hidePlace} />
+              </label>
+            </li>
+          ) : (
+            <ItemRow key={i.id} item={i} hidePlace={hidePlace} onOpen={onOpen && (() => onOpen(i))} />
+          ),
+        )}
       </ul>
       {items.length > limit && (
         <button className="btn mt-4 w-full" onClick={() => setLimit(limit + STEP)}>
           もっと見る（残り{items.length - limit}点）
         </button>
+      )}
+      {chosen.length > 0 && (
+        <div
+          role="group"
+          aria-label="選んだ物の操作"
+          className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] mt-3 rounded-xl border border-line bg-page p-3 shadow-lg md:bottom-4"
+        >
+          <p className="mb-2 text-sm font-bold">{chosen.length}点を選んでいます</p>
+          <div className="grid grid-cols-3 gap-2">
+            <button className="btn px-1" onClick={() => setMoving(true)}>
+              移動
+            </button>
+            <button
+              className="btn px-1"
+              onClick={() => void run(() => confirmItems(backend, chosen), `${chosen.length}点を確認済みにしました`).then(finish)}
+            >
+              確認した
+            </button>
+            <button
+              className="btn btn-danger px-1"
+              onClick={() => {
+                const ids = chosen.map((i) => i.id);
+                void run(async () => {
+                  await trash(backend, "items", ids);
+                  return () => backend.update("items", ids, { deleted_at: null });
+                }, `${ids.length}点をゴミ箱に入れました`).then(finish);
+              }}
+            >
+              消す
+            </button>
+          </div>
+        </div>
+      )}
+      {moving && (
+        <PlacePicker
+          title={`${chosen.length}点の移動先を選ぶ`}
+          initial={chosen[0]?.place_id ?? null}
+          action="に移動する"
+          onClose={() => setMoving(false)}
+          onPick={(to) => {
+            setMoving(false);
+            void run(() => moveItems(backend, chosen, to), `${chosen.length}点を移動しました`).then(finish);
+          }}
+        />
       )}
     </>
   );
