@@ -8,6 +8,8 @@
   --sub: #666666;
   --line: #e4e4e4;
   --accent: #2370cd;
+  --accent-fill: #2370cd;
+  --critical-fill: #c93233;
   --notice: #fdf0cf;
   --warning: #fbb315;
   --critical: #c93233;
@@ -22,7 +24,53 @@
   --c-gray: #9c9c9c;
 }
 
+/* 端末の設定がダークのとき（ライトを選んだ場合を除く）と、ダークを選んだとき。中身は同じ */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #191919;
+    --ink: #efefef;
+    --sub: #a3a3a3;
+    --line: #333333;
+    --accent: #6aabf1;
+    --notice: #3d3216;
+    --critical: #f08080;
+    --c-blue: #338ced;
+    --c-orange: #e76624;
+    --c-aqua: #00a888;
+    --c-yellow: #d28e05;
+    --c-magenta: #e24d8b;
+    --c-green: #0aac23;
+    --c-violet: #9887ef;
+    --c-red: #eb6263;
+    --c-gray: #8a8a8a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #191919;
+  --ink: #efefef;
+  --sub: #a3a3a3;
+  --line: #333333;
+  --accent: #6aabf1;
+  --notice: #3d3216;
+  --critical: #f08080;
+  --c-blue: #338ced;
+  --c-orange: #e76624;
+  --c-aqua: #00a888;
+  --c-yellow: #d28e05;
+  --c-magenta: #e24d8b;
+  --c-green: #0aac23;
+  --c-violet: #9887ef;
+  --c-red: #eb6263;
+  --c-gray: #8a8a8a;
+}
+
 @theme inline {
+  --color-accent-fill: var(--accent-fill);
+  --color-critical-fill: var(--critical-fill);
   --color-page: var(--page);
   --color-surface: var(--surface);
   --color-ink: var(--ink);
@@ -56,7 +104,7 @@
     @apply mb-2 font-bold;
   }
   .btn-primary {
-    @apply min-h-12 rounded-xl bg-accent px-5 font-bold text-white disabled:opacity-50;
+    @apply min-h-12 rounded-xl bg-accent-fill px-5 font-bold text-white disabled:opacity-50;
   }
   .btn-secondary {
     @apply min-h-11 rounded-xl border border-line bg-surface px-4 text-accent;
@@ -98,6 +146,6 @@
     background: rgb(0 0 0 / 0.4);
   }
   .toast {
-    @apply mx-auto mt-[calc(1rem+env(safe-area-inset-top))] mb-auto max-w-[90vw] rounded-xl px-4 py-3 text-sm text-white;
+    @apply mx-auto mt-[calc(1rem+env(safe-area-inset-top))] mb-auto max-w-[90vw] rounded-xl px-4 py-3 text-sm;
   }
 }

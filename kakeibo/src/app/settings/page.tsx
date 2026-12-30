@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useApp } from "@/components/AppProvider";
+import { BackupCard } from "@/components/BackupCard";
+import { ThemeCard } from "@/components/ThemeCard";
 import { AccountTabs, FormSheet, MonthSwitcher } from "@/components/ui";
 import { COLORS, colorVar } from "@/lib/defaults";
 import { LABELS } from "@/lib/labels";
@@ -66,6 +68,8 @@ export default function SettingsPage() {
           明細CSVを取り込む
         </Link>
       </section>
+      <BackupCard />
+      <ThemeCard />
       {!isDemo && (
         <button className="btn-secondary mt-3 w-full" onClick={signOut}>
           ログアウト

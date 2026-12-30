@@ -69,7 +69,9 @@ export function FormSheet({
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>("[data-autofocus]")?.focus();
   }, []);
 
   async function run(action: () => Promise<boolean>) {
@@ -112,27 +114,78 @@ export function FormSheet({
   );
 }
 
-export function AmountInput({ defaultValue }: { defaultValue?: number }) {
+const KEYS = ["7", "8", "9", "4", "5", "6", "1", "2", "3", "00", "0", "⌫"];
+
+/**
+ * 金額の入力欄。選ぶとテンキーを出す（パソコンではキーボードからも入力できる）。
+ * 欄を離れたときに自動で閉じると、画面がずれてカテゴリなどを押し間違えるので、閉じるのは手動にする。
+ */
+export function AmountInput({ defaultValue, autoFocus }: { defaultValue?: number; autoFocus?: boolean }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+
+  function validate() {
+    const input = ref.current!;
+    input.setCustomValidity(
+      input.value && parseAmount(input.value) === null
+        ? `1〜${MAX_AMOUNT.toLocaleString("ja-JP")}の整数で入力してください`
+        : "",
+    );
+  }
+
+  function press(key: string) {
+    const input = ref.current!;
+    const end = input.selectionEnd ?? input.value.length;
+    let start = input.selectionStart ?? end;
+    if (key === "⌫" && start === end) start = Math.max(0, start - 1);
+    input.setRangeText(key === "⌫" ? "" : key, start, end, "end");
+    if (/^0+$/.test(input.value)) input.value = "";
+    validate();
+  }
+
   return (
-    <label className="field">
-      金額（円）
-      <input
-        name="amount"
-        inputMode="numeric"
-        autoComplete="off"
-        required
-        defaultValue={defaultValue}
-        placeholder="0"
-        className="text-right !text-2xl font-bold"
-        onChange={(e) =>
-          e.target.setCustomValidity(
-            e.target.value && parseAmount(e.target.value) === null
-              ? `1〜${MAX_AMOUNT.toLocaleString("ja-JP")}の整数で入力してください`
-              : "",
-          )
-        }
-      />
-    </label>
+    <div>
+      <label className="field">
+        金額（円）
+        <input
+          ref={ref}
+          name="amount"
+          inputMode="none" // 端末のキーボードの代わりに下のテンキーを使う
+          autoComplete="off"
+          required
+          defaultValue={defaultValue}
+          placeholder="0"
+          data-autofocus={autoFocus || undefined}
+          className="text-right !text-2xl font-bold"
+          onChange={validate}
+          onFocus={(e) => {
+            setOpen(true);
+            e.target.select(); // 続けて打つと、前の金額と置き換わる
+          }}
+        />
+      </label>
+      {open && (
+        <div role="group" aria-label="テンキー" className="mt-2 grid grid-cols-3 gap-2">
+          {KEYS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              tabIndex={-1}
+              aria-label={k === "⌫" ? "1文字消す" : k}
+              className="min-h-12 rounded-xl bg-page text-xl select-none active:bg-line"
+              onPointerDown={(e) => e.preventDefault()} // 入力欄の選択を保つ
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => press(k)}
+            >
+              {k}
+            </button>
+          ))}
+          <button type="button" className="col-span-3 min-h-9 text-sm text-sub" onClick={() => setOpen(false)}>
+            テンキーを閉じる
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

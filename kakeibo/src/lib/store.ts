@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { AllData } from "./backup";
 import type { NewRow, TableName, Tables, Transaction } from "./types";
 
 /** 保存先の共通インターフェース。Supabase と、お試し用のブラウザ内保存の2種類がある。 */
@@ -10,6 +11,8 @@ export interface Store {
   insert<T extends TableName>(table: T, rows: NewRow<T>[], onDuplicate?: "skip" | "reject"): Promise<void>;
   update<T extends TableName>(table: T, id: string, patch: Partial<NewRow<T>>): Promise<void>;
   remove(table: TableName, id: string): Promise<void>;
+  /** 全データを一度に入れ替える（バックアップの復元用）。失敗したときは元のまま */
+  replaceAll(data: AllData): Promise<void>;
 }
 
 /** 同じ値の行を二重に作らないための列（schema.sql の unique 制約と一致させる） */
@@ -21,6 +24,7 @@ const UNIQUE_KEYS: Record<TableName, string[] | null> = {
   import_rules: ["keyword"],
 };
 
+export const OFFLINE_MESSAGE = "サーバーに接続できません。通信環境を確認してください";
 export const DUPLICATE_MESSAGE = "同じものがすでに登録されています";
 
 // ---------- Supabase ----------
@@ -30,14 +34,13 @@ const PAGE = 1000; // Supabase が1回に返す行数の上限
 function check(error: { code?: string; message: string } | null) {
   if (!error) return;
   if (error.code === "23505") throw new Error(DUPLICATE_MESSAGE);
-  if (error.code === "PGRST204" || error.code === "42703")
+  if (error.code === "PGRST204" || error.code === "PGRST202" || error.code === "42703")
     throw new Error(
       "データベースの更新が必要です。最新の supabase/schema.sql を SQL Editor でもう一度実行してください",
     );
   if (error.code === "PGRST205" || error.code === "42P01")
     throw new Error("テーブルが見つかりません。supabase/schema.sql を SQL Editor で実行してください");
-  if (/fetch|network|load failed/i.test(error.message))
-    throw new Error("サーバーに接続できません。通信環境を確認してください");
+  if (/fetch|network|load failed/i.test(error.message)) throw new Error(OFFLINE_MESSAGE);
   throw new Error(error.message);
 }
 
@@ -86,6 +89,10 @@ export function createSupabaseStore(db: SupabaseClient): Store {
     },
     async remove(table, id) {
       const { error } = await db.from(table).delete().eq("id", id);
+      check(error);
+    },
+    async replaceAll(data) {
+      const { error } = await db.rpc("replace_all_data", { data });
       check(error);
     },
   };
@@ -159,6 +166,16 @@ export function createLocalStore(storage: Pick<Storage, "getItem" | "setItem">):
         );
       }
       if (table === "fixed_costs") clearRef("transactions", "fixed_cost_id", id);
+    },
+    async replaceAll(data) {
+      const tables = Object.keys(data) as TableName[];
+      const before = tables.map((t) => [t, read(t)] as const);
+      try {
+        for (const t of tables) write(t, data[t] as unknown as Row[]);
+      } catch {
+        for (const [t, rows] of before) write(t, rows);
+        throw new Error("ブラウザの保存容量が足りないため、復元できませんでした");
+      }
     },
   };
 }

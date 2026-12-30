@@ -68,7 +68,8 @@ export default function ImportPage() {
             key={`${source.id}-${JSON.stringify(mapping)}`}
             rows={source.rows}
             mapping={mapping}
-            onDone={() => setSource(null)}
+            // 完了の直後に次のファイルを選んでいたら、それは消さない
+            onDone={() => setSource((now) => (now?.id === source.id ? null : now))}
           />
         </>
       )}

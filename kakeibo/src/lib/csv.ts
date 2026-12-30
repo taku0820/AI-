@@ -27,7 +27,16 @@ export function transactionsToCsv(txs: Transaction[], categories: Category[]): s
   return "\uFEFF" + [header, ...rows].map((r) => r.map(cell).join(",") + "\r\n").join("");
 }
 
-export function downloadFile(name: string, content: string, type: string) {
+export async function downloadFile(name: string, content: string, type: string): Promise<void> {
+  // ホーム画面から開いた iPhone / iPad ではダウンロードが不安定なので、共有メニューの「"ファイル"に保存」を使う
+  if ((navigator as { standalone?: boolean }).standalone) {
+    const files = [new File([content], name, { type })];
+    try {
+      if (navigator.canShare?.({ files })) return await navigator.share({ files });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") throw new Error("書き出しを取りやめました");
+    }
+  }
   const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement("a");
   a.href = url;

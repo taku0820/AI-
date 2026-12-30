@@ -15,7 +15,7 @@ const NAV = [
 
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { openEntry, isDemo } = useApp();
+  const { openEntry, isDemo, offline } = useApp();
   const link = ({ href, label, icon }: (typeof NAV)[number]) => (
     <Link
       key={href}
@@ -32,6 +32,15 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <>
+      {offline && (
+        <p role="status" className="bg-notice px-4 py-2 text-center text-xs">
+          オフライン：{offline.savedAt.toLocaleString("ja-JP", { dateStyle: "short", timeStyle: "short" })}
+          時点の記録です（見るだけ）
+          <button className="ml-2 underline" onClick={offline.reconnect}>
+            再接続
+          </button>
+        </p>
+      )}
       {isDemo && (
         <p className="bg-notice px-4 py-2 text-center text-xs">
           お試しモード：データはこのブラウザの中だけに保存され、他の端末とは共有されません
@@ -43,7 +52,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <button
           onClick={() => openEntry()}
           aria-label="記録を追加"
-          className="fixed right-[max(1rem,calc(50vw-17rem))] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 size-14 rounded-full bg-accent text-3xl leading-none text-white shadow-lg"
+          className="fixed right-[max(1rem,calc(50vw-17rem))] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 size-14 rounded-full bg-accent-fill text-3xl leading-none text-white shadow-lg"
         >
           ＋
         </button>

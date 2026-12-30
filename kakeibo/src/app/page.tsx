@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useApp } from "@/components/AppProvider";
 import { CategoryDonut } from "@/components/CategoryDonut";
+import { QuickAdd } from "@/components/QuickAdd";
 import { TransactionRow } from "@/components/TransactionRow";
 import { TrendChart } from "@/components/TrendChart";
 import { AccountTabs, MonthSwitcher } from "@/components/ui";
@@ -25,6 +26,7 @@ export default function Home() {
     <>
       <AccountTabs />
       <MonthSwitcher />
+      <QuickAdd />
       <section className="card" aria-label="収支サマリー">
         <p className="text-sm text-sub">
           {labels.balance}（{labels.income} − {labels.expense}）

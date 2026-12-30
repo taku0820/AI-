@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { addMonths, monthEnd, monthOf, monthStart, today } from "@/lib/date";
 import { DEFAULT_CATEGORIES } from "@/lib/defaults";
 import type { View } from "@/lib/labels";
-import { createLocalStore, createSupabaseStore, type Store } from "@/lib/store";
+import { clearSnapshot, loadSnapshot, saveSnapshot, type Offline } from "@/lib/offline";
+import { createLocalStore, createSupabaseStore, OFFLINE_MESSAGE, type Store } from "@/lib/store";
 import { configError, supabase } from "@/lib/supabase";
 import type { AccountType, Budget, Category, FixedCost, ImportRule, Transaction } from "@/lib/types";
 import { Login } from "./Login";
@@ -39,7 +40,9 @@ type App = Data & {
   mutate: (action: () => Promise<void>, message?: string) => Promise<boolean>;
   notify: (text: string, isError?: boolean) => void;
   /** 記録の入力画面を開く。引数なしなら新規 */
-  openEntry: (tx?: Transaction) => void;
+  openEntry: (tx?: Transaction, preset?: Category) => void;
+  /** 通信できず、端末内の控えを表示しているとき */
+  offline: { savedAt: Date; reconnect: () => void } | null;
   isDemo: boolean;
   signOut: () => void;
 };
@@ -85,6 +88,42 @@ async function loadData(store: Store, month: string): Promise<Data> {
 export function AppProvider({ children }: { children: ReactNode }) {
   const [store, setStore] = useState<Store | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [offline, setOffline] = useState<Offline | null>(null);
+
+  const goOffline = useCallback(async () => {
+    const snapshot = await loadSnapshot().catch(() => null);
+    if (snapshot) setOffline(snapshot);
+  }, []);
+  const reconnect = useCallback(async () => {
+    // オフライン中にログインの期限が切れていることがあるので、先に更新する
+    await supabase?.auth.getSession().catch(() => {});
+    setOffline(null);
+  }, []);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
+      navigator.serviceWorker.register(`/sw.js?v=${process.env.NEXT_PUBLIC_BUILD_ID}`).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return; // お試しモードはもともと端末内だけで動く
+    const onOffline = () => void goOffline();
+    const onOnline = () => void reconnect();
+    if (!navigator.onLine) onOffline();
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [goOffline, reconnect]);
+
+  // 電波が弱くログインの確認が終わらないときも、控えを見られるようにする
+  useEffect(() => {
+    if (!supabase || authChecked) return;
+    const id = setTimeout(() => void goOffline(), 6000);
+    return () => clearTimeout(id);
+  }, [authChecked, goOffline]);
 
   useEffect(() => {
     if (configError) return;
@@ -96,7 +135,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const db = supabase;
     let userId: string | null = null;
-    const { data } = db.auth.onAuthStateChange((_event, session) => {
+    const { data } = db.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") void clearSnapshot();
       const next = session?.user.id ?? null;
       // トークンの自動更新では作り直さない
       if (next !== userId) {
@@ -116,7 +156,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         <p className="mt-2 text-sub">`.env.local` を直したあと、アプリを起動し直してください。</p>
       </Notice>
     );
-  if (store) return <Loaded store={store}>{children}</Loaded>;
+  const active = offline?.store ?? store;
+  if (active)
+    return (
+      <Loaded
+        store={active}
+        offline={offline && { savedAt: offline.savedAt, reconnect: () => void reconnect() }}
+        onUnreachable={goOffline}
+      >
+        {children}
+      </Loaded>
+    );
   if (supabase && authChecked) return <Login db={supabase} />;
   return <Notice>読み込み中…</Notice>;
 }
@@ -125,7 +175,17 @@ function Notice({ children }: { children: ReactNode }) {
   return <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6 text-center">{children}</div>;
 }
 
-function Loaded({ store, children }: { store: Store; children: ReactNode }) {
+function Loaded({
+  store,
+  offline,
+  onUnreachable,
+  children,
+}: {
+  store: Store;
+  offline: App["offline"];
+  onUnreachable: () => void;
+  children: ReactNode;
+}) {
   const [month, setMonth] = useState(() => monthOf(today()));
   const [view, setViewState] = useState<View>(() => {
     const saved = localStorage.getItem(VIEW_KEY);
@@ -134,7 +194,7 @@ function Loaded({ store, children }: { store: Store; children: ReactNode }) {
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; isError: boolean } | null>(null);
-  const [entry, setEntry] = useState<{ tx?: Transaction } | null>(null);
+  const [entry, setEntry] = useState<{ tx?: Transaction; preset?: Category } | null>(null);
   const latest = useRef(0);
 
   const reload = useCallback(async () => {
@@ -146,9 +206,11 @@ function Loaded({ store, children }: { store: Store; children: ReactNode }) {
       setData(next);
       setLoadError(null);
     } catch (e) {
-      if (seq === latest.current) setLoadError(errorText(e));
+      if (seq !== latest.current) return;
+      setLoadError(errorText(e));
+      if (errorText(e) === OFFLINE_MESSAGE) onUnreachable();
     }
-  }, [store, month]);
+  }, [store, month, onUnreachable]);
 
   useEffect(() => {
     void (async () => reload())();
@@ -159,6 +221,16 @@ function Loaded({ store, children }: { store: Store; children: ReactNode }) {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [reload]);
+
+  // 控えを更新する。続けて入力しているときは最後の1回だけにし、内容が同じ再読み込みでは取り直さない
+  const isOffline = offline !== null;
+  const loadedOnce = data !== null;
+  const [changes, setChanges] = useState(0);
+  useEffect(() => {
+    if (!supabase || isOffline || !loadedOnce) return;
+    const id = setTimeout(() => void saveSnapshot(store).catch(() => {}), 2000);
+    return () => clearTimeout(id);
+  }, [store, isOffline, loadedOnce, changes]);
 
   useEffect(() => {
     if (!toast) return;
@@ -181,6 +253,7 @@ function Loaded({ store, children }: { store: Store; children: ReactNode }) {
         return false;
       }
       notify(message);
+      setChanges((n) => n + 1);
       await reload();
       return true;
     },
@@ -222,7 +295,11 @@ function Loaded({ store, children }: { store: Store; children: ReactNode }) {
         setMonth,
         store,
         mutate,
-        openEntry: (tx) => setEntry({ tx }),
+        openEntry: (tx, preset) =>
+          offline
+            ? notify("オフライン中は見るだけです。つながってから入力してください", true)
+            : setEntry({ tx, preset }),
+        offline,
         isDemo: !supabase,
         signOut: () => void supabase?.auth.signOut({ scope: "local" }),
       }}
@@ -235,7 +312,7 @@ function Loaded({ store, children }: { store: Store; children: ReactNode }) {
         )}
         {children}
       </Shell>
-      {entry && <TransactionSheet tx={entry.tx} onClose={() => setEntry(null)} />}
+      {entry && <TransactionSheet tx={entry.tx} preset={entry.preset} onClose={() => setEntry(null)} />}
       {/* ダイアログの上にも出るよう popover（最前面レイヤー）で表示する */}
       {toast && (
         <div
@@ -243,7 +320,7 @@ function Loaded({ store, children }: { store: Store; children: ReactNode }) {
           ref={(el) => el?.showPopover?.()}
           popover="manual"
           role={toast.isError ? "alert" : "status"}
-          className={`toast ${toast.isError ? "bg-critical" : "bg-ink"}`}
+          className={`toast ${toast.isError ? "bg-critical-fill text-white" : "bg-ink text-page"}`}
         >
           {toast.isError ? "⚠️ " : "✓ "}
           {toast.text}

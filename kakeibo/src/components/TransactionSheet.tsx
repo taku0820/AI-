@@ -6,15 +6,27 @@ import { PAYMENT_METHODS } from "@/lib/defaults";
 import { LABELS, VIEW_NAMES } from "@/lib/labels";
 import { parseAmount } from "@/lib/money";
 import type { Receipt } from "@/lib/receipt";
-import type { AccountType, EntryType, Transaction } from "@/lib/types";
+import type { AccountType, Category, EntryType, Transaction } from "@/lib/types";
 import { useApp } from "./AppProvider";
 import { ReceiptReader } from "./ReceiptReader";
 import { AmountInput, CategoryPicker, FormSheet, SelectField } from "./ui";
 
-export function TransactionSheet({ tx, onClose }: { tx?: Transaction; onClose: () => void }) {
-  const { store, mutate, categories, account: currentAccount, month } = useApp();
-  const [account, setAccount] = useState<AccountType>(tx?.account_type ?? currentAccount);
+export function TransactionSheet({
+  tx,
+  preset,
+  onClose,
+}: {
+  tx?: Transaction;
+  /** 新規入力で最初から選んでおくカテゴリ */
+  preset?: Category;
+  onClose: () => void;
+}) {
+  const { store, mutate, categories, account: currentAccount, month, allTransactions } = useApp();
+  const [account, setAccount] = useState<AccountType>(tx?.account_type ?? preset?.account_type ?? currentAccount);
   const [type, setType] = useState<EntryType>(tx?.type ?? "expense");
+  // カテゴリを指定して始めたときは、前回そのカテゴリで使った支払い方法にしておく
+  const lastMethod =
+    preset && allTransactions.find((t) => t.category_id === preset.id && t.payment_method)?.payment_method;
   const defaultDate = tx?.date ?? (monthOf(today()) === month ? today() : monthStart(month));
 
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -104,11 +116,11 @@ export function TransactionSheet({ tx, onClose }: { tx?: Transaction; onClose: (
           </button>
         ))}
       </div>
-      <AmountInput defaultValue={tx?.amount} />
+      <AmountInput defaultValue={tx?.amount} autoFocus={!tx} />
       <CategoryPicker
         key={`${account}-${type}`}
         categories={categories.filter((c) => c.account_type === account && c.type === type)}
-        defaultId={tx?.category_id ?? null}
+        defaultId={tx?.category_id ?? preset?.id ?? null}
       />
       <div className="grid grid-cols-2 gap-3">
         <label className="field">
@@ -119,7 +131,7 @@ export function TransactionSheet({ tx, onClose }: { tx?: Transaction; onClose: (
           label="支払い方法"
           name="payment_method"
           options={PAYMENT_METHODS}
-          defaultValue={tx?.payment_method ?? "現金"}
+          defaultValue={tx?.payment_method ?? lastMethod ?? "現金"}
         />
       </div>
       <label className="field">

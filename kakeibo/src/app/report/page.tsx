@@ -122,7 +122,11 @@ function CsvForm({ year }: { year: number }) {
       if (rows.length === 0) notify("この条件の記録はありません", true);
       else {
         const name = target === "all" ? "家計と副業" : VIEW_NAMES[target];
-        downloadFile(`家計簿_${name}_${from}_${to}.csv`, transactionsToCsv(rows, categories), "text/csv;charset=utf-8");
+        await downloadFile(
+          `家計簿_${name}_${from}_${to}.csv`,
+          transactionsToCsv(rows, categories),
+          "text/csv;charset=utf-8",
+        );
         notify(`${rows.length}件を書き出しました`);
       }
     } catch (e) {

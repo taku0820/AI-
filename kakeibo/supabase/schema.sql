@@ -94,5 +94,39 @@ begin
   end loop;
 end $$;
 
+-- ===== バックアップの復元 =====
+-- 自分のデータをすべて入れ替える。途中で失敗したら丸ごと取り消され、元のデータが残る。
+create or replace function public.replace_all_data(data jsonb) returns void
+language plpgsql security invoker set search_path = '' as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null then raise exception 'ログインが必要です'; end if;
+  delete from public.transactions where user_id = uid;
+  delete from public.import_rules where user_id = uid;
+  delete from public.budgets where user_id = uid;
+  delete from public.fixed_costs where user_id = uid;
+  delete from public.categories where user_id = uid;
+
+  insert into public.categories (id, user_id, name, type, account_type, icon, color, sort_order)
+    select id, uid, name, type, account_type, icon, color, sort_order
+    from jsonb_populate_recordset(null::public.categories, data -> 'categories');
+  insert into public.fixed_costs (id, user_id, name, amount, category_id, account_type, payment_method, day_of_month, is_active)
+    select id, uid, name, amount, category_id, account_type, payment_method, day_of_month, is_active
+    from jsonb_populate_recordset(null::public.fixed_costs, data -> 'fixed_costs');
+  insert into public.budgets (id, user_id, year_month, amount, account_type)
+    select id, uid, year_month, amount, account_type
+    from jsonb_populate_recordset(null::public.budgets, data -> 'budgets');
+  insert into public.import_rules (id, user_id, keyword, category_id)
+    select id, uid, keyword, category_id
+    from jsonb_populate_recordset(null::public.import_rules, data -> 'import_rules');
+  insert into public.transactions (id, user_id, date, amount, type, category_id, account_type, memo, payment_method,
+                                   source, fixed_cost_id, fixed_cost_month, import_key, created_at)
+    select id, uid, date, amount, type, category_id, account_type, memo, payment_method,
+           source, fixed_cost_id, fixed_cost_month, import_key, created_at
+    from jsonb_populate_recordset(null::public.transactions, data -> 'transactions');
+end $$;
+revoke all on function public.replace_all_data(jsonb) from public, anon;
+grant execute on function public.replace_all_data(jsonb) to authenticated;
+
 -- アプリ側にテーブル構成の更新を知らせる
 notify pgrst, 'reload schema';

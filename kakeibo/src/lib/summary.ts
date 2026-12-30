@@ -1,5 +1,5 @@
 import { addMonths, dateInMonth, daysInMonth, monthOf } from "./date";
-import type { Category, EntryType, FixedCost, NewRow, Transaction } from "./types";
+import type { AccountType, Category, EntryType, FixedCost, NewRow, Transaction } from "./types";
 
 export type Totals = { income: number; expense: number; balance: number };
 
@@ -53,6 +53,18 @@ export function monthlyTrend(txs: Transaction[], lastMonth: string, count = 6) {
     const month = addMonths(lastMonth, i - count + 1);
     return { month, ...totals(txs.filter((t) => monthOf(t.date) === month)) };
   });
+}
+
+/** 支出のカテゴリを、手で記録した回数の多い順に返す。足りない分は並び順で補う */
+export function frequentCategories(txs: Transaction[], categories: Category[], account: AccountType, count = 4) {
+  const used = new Map<string, number>();
+  for (const t of txs)
+    if (t.category_id && (t.source === "manual" || t.source === "receipt"))
+      used.set(t.category_id, (used.get(t.category_id) ?? 0) + 1);
+  return categories
+    .filter((c) => c.account_type === account && c.type === "expense")
+    .sort((a, b) => (used.get(b.id) ?? 0) - (used.get(a.id) ?? 0) || a.sort_order - b.sort_order)
+    .slice(0, count);
 }
 
 /** 有効な固定費のうち、その月にまだ反映していないものを記録の形にして返す */
