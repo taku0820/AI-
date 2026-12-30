@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-page: var(--page);
+  --color-soft: var(--soft);
+  --color-ink: var(--ink);
+  --color-sub: var(--sub);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-tint: var(--tint);
+  --color-danger: var(--danger);
+}
+
+:root {
+  color-scheme: light;
+  --page: #ffffff;
+  --soft: #f0f4f1;
+  --ink: #1f2d27;
+  --sub: #51655b;
+  --line: #cbd6cf;
+  --accent: #23694b;
+  --on-accent: #ffffff;
+  --tint: #e3f0e8;
+  --danger: #b3261e;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #141b18;
+  --soft: #202a25;
+  --ink: #e8efeb;
+  --sub: #a5b5ac;
+  --line: #3b4942;
+  --accent: #7fcfa6;
+  --on-accent: #0d2117;
+  --tint: #21392d;
+  --danger: #ffb4ab;
+}
+
+@layer base {
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif;
+    line-height: 1.6;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:not(:disabled),
+  label:has(input[type="radio"], input[type="checkbox"]) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+  text-align: center;
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+@utility btn-main {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+@utility btn-danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+/* 16px 未満だと、iPhone が入力時に画面を拡大してしまう */
+@utility input {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--page);
+  color: var(--ink);
+  font-size: 1rem;
+}
+@utility chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  &[aria-pressed="true"],
+  &:has(:checked) {
+    border-color: var(--accent);
+    background: var(--tint);
+    font-weight: 700;
+  }
+  &:has(:focus-visible) {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+@utility heading {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--sub);
+}

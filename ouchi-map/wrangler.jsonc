@@ -1,0 +1,12 @@
+{
+  // Cloudflare Workers で公開するための設定。画面のファイルを配るだけで、サーバーの処理はない
+  "name": "ouchi-map",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // /item/... などを直接開いても、アプリの画面を返す
+    "not_found_handling": "single-page-application"
+  },
+  // 確認用のURLは作らない
+  "preview_urls": false
+}
