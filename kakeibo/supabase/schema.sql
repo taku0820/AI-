@@ -36,6 +36,13 @@ create table if not exists public.fixed_costs (
   foreign key (user_id, category_id) references public.categories (user_id, id) on delete set null (category_id)
 );
 
+-- 副業でも使う固定費（スマホ代など）の按分。割合が空なら分けない
+alter table public.fixed_costs add column if not exists business_percent integer check (business_percent between 1 and 99);
+alter table public.fixed_costs add column if not exists business_category_id uuid;
+alter table public.fixed_costs drop constraint if exists fixed_costs_business_category_fkey;
+alter table public.fixed_costs add constraint fixed_costs_business_category_fkey
+  foreign key (user_id, business_category_id) references public.categories (user_id, id) on delete set null (business_category_id);
+
 -- ===== 収入・支出の記録 =====
 create table if not exists public.transactions (
   id               uuid primary key default gen_random_uuid(),
@@ -52,12 +59,16 @@ create table if not exists public.transactions (
   fixed_cost_id    uuid,
   fixed_cost_month text check (fixed_cost_month ~ '^\d{4}-\d{2}$'),
   created_at       timestamptz not null default now(),
-  unique (user_id, fixed_cost_id, fixed_cost_month),
   foreign key (user_id, category_id) references public.categories (user_id, id) on delete set null (category_id),
   foreign key (user_id, fixed_cost_id) references public.fixed_costs (user_id, id) on delete set null (fixed_cost_id)
 );
 -- 明細CSVの元の摘要（重複チェック用。フェーズ4で追加）
 alter table public.transactions add column if not exists import_key text;
+-- 固定費は、同じ月に家計・副業それぞれ1件まで（按分すると2件になるため、区分も含める）
+alter table public.transactions drop constraint if exists transactions_user_id_fixed_cost_id_fixed_cost_month_key;
+alter table public.transactions drop constraint if exists transactions_fixed_cost_once;
+alter table public.transactions add constraint transactions_fixed_cost_once
+  unique (user_id, fixed_cost_id, fixed_cost_month, account_type);
 create index if not exists transactions_user_date_idx on public.transactions (user_id, account_type, date desc);
 
 -- ===== 月ごとの予算 =====
@@ -113,8 +124,10 @@ begin
   insert into public.categories (id, user_id, name, type, account_type, icon, color, sort_order, monthly_budget)
     select id, uid, name, type, account_type, icon, color, sort_order, monthly_budget
     from jsonb_populate_recordset(null::public.categories, data -> 'categories');
-  insert into public.fixed_costs (id, user_id, name, amount, category_id, account_type, payment_method, day_of_month, is_active)
-    select id, uid, name, amount, category_id, account_type, payment_method, day_of_month, is_active
+  insert into public.fixed_costs (id, user_id, name, amount, category_id, account_type, payment_method, day_of_month, is_active,
+                                  business_percent, business_category_id)
+    select id, uid, name, amount, category_id, account_type, payment_method, day_of_month, is_active,
+           business_percent, business_category_id
     from jsonb_populate_recordset(null::public.fixed_costs, data -> 'fixed_costs');
   insert into public.budgets (id, user_id, year_month, amount, account_type)
     select id, uid, year_month, amount, account_type

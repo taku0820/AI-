@@ -19,7 +19,7 @@ export interface Store {
 const UNIQUE_KEYS: Record<TableName, string[] | null> = {
   categories: ["account_type", "type", "name"],
   fixed_costs: null,
-  transactions: ["fixed_cost_id", "fixed_cost_month"],
+  transactions: ["fixed_cost_id", "fixed_cost_month", "account_type"],
   budgets: ["account_type", "year_month"],
   import_rules: ["keyword"],
 };
@@ -34,7 +34,8 @@ const PAGE = 1000; // Supabase が1回に返す行数の上限
 function check(error: { code?: string; message: string } | null) {
   if (!error) return;
   if (error.code === "23505") throw new Error(DUPLICATE_MESSAGE);
-  if (error.code === "PGRST204" || error.code === "PGRST202" || error.code === "42703")
+  // 列・関数・一意制約が、アプリの想定と違う（schema.sql が古い）
+  if (["PGRST204", "PGRST202", "42703", "42P10"].includes(error.code ?? ""))
     throw new Error(
       "データベースの更新が必要です。最新の supabase/schema.sql を SQL Editor でもう一度実行してください",
     );
@@ -160,6 +161,7 @@ export function createLocalStore(storage: Pick<Storage, "getItem" | "setItem">):
       if (table === "categories") {
         clearRef("transactions", "category_id", id);
         clearRef("fixed_costs", "category_id", id);
+        clearRef("fixed_costs", "business_category_id", id);
         write(
           "import_rules",
           read("import_rules").filter((r) => r.category_id !== id),

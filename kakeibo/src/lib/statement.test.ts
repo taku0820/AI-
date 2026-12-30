@@ -88,6 +88,12 @@ describe("重複の判定", () => {
     expect(judgeLines([line()], [tx({ source: "receipt", memo: "別の書き方" })], false)).toEqual(["similar"]);
     expect(judgeLines([line()], [tx({ import_key: "別の店" })], false)).toEqual(["new"]);
   });
+  it("按分した固定費は、2件の合計が明細の金額と同じなら知らせる", () => {
+    const part = (amount: number) => tx({ amount, source: "fixed", fixed_cost_id: "f", fixed_cost_month: "2026-12", memo: "スマホ代" });
+    const rows = [part(line().amount - 200), part(200)];
+    expect(judgeLines([line()], rows, false)).toEqual(["similar"]);
+    expect(judgeLines([line({ amount: 200 })], rows, false)).toEqual(["new"]);
+  });
   it("銀行のカード引き落とし・ATMだけを振替とみなす", () => {
     const t = ["ラクテンカードサービス", "ATM", "デビットカード 商店", "口座振替 デンキ"].map((text) => line({ text }));
     expect(judgeLines(t, [], true)).toEqual(["transfer", "transfer", "new", "new"]);

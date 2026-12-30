@@ -5,7 +5,7 @@ import { useApp } from "@/components/AppProvider";
 import { AccountTabs, AmountInput, CategoryPicker, FormSheet, MonthSwitcher, SelectField } from "@/components/ui";
 import { PAYMENT_METHODS } from "@/lib/defaults";
 import { parseAmount, yen } from "@/lib/money";
-import { pendingFixedCosts } from "@/lib/summary";
+import { businessShare, pendingFixedCosts } from "@/lib/summary";
 import type { FixedCost } from "@/lib/types";
 
 export default function FixedPage() {
@@ -19,7 +19,7 @@ export default function FixedPage() {
 
   async function apply() {
     setBusy(true);
-    await mutate(() => store.insert("transactions", pending), `${pending.length}件を${monthLabel}に反映しました`);
+    await mutate(() => store.insert("transactions", pending), `${pendingIds.size}件を${monthLabel}に反映しました`);
     setBusy(false);
   }
 
@@ -36,7 +36,7 @@ export default function FixedPage() {
           onClick={() => void apply()}
         >
           {pending.length
-            ? `${monthLabel}に反映（${pending.length}件・${yen(pending.reduce((s, p) => s + p.amount, 0))}）`
+            ? `${monthLabel}に反映（${pendingIds.size}件・${yen(pending.reduce((s, p) => s + p.amount, 0))}）`
             : active.length
               ? `${monthLabel}は反映済みです`
               : "固定費を登録すると反映できます"}
@@ -64,6 +64,11 @@ export default function FixedPage() {
                       毎月{f.day_of_month}日・{f.payment_method}・
                       {!f.is_active ? "停止中" : pendingIds.has(f.id) ? "未反映" : "反映済み"}
                     </span>
+                    {businessShare(f) > 0 && (
+                      <span className="block text-xs text-sub">
+                        うち副業 {f.business_percent}%（{yen(businessShare(f))}）
+                      </span>
+                    )}
                   </span>
                   <span className="tabular-nums">{yen(f.amount)}</span>
                 </button>
@@ -81,7 +86,8 @@ export default function FixedPage() {
 }
 
 function FixedSheet({ item, onClose }: { item?: FixedCost; onClose: () => void }) {
-  const { store, mutate, categories, account } = useApp();
+  const { store, mutate, categories, account, notify } = useApp();
+  const businessCategories = categories.filter((c) => c.account_type === "business" && c.type === "expense");
   return (
     <FormSheet
       title={item ? "固定費を編集" : "固定費を追加"}
@@ -89,6 +95,21 @@ function FixedSheet({ item, onClose }: { item?: FixedCost; onClose: () => void }
       onSubmit={async (form) => {
         const amount = parseAmount(String(form.get("amount")));
         if (amount === null) return false;
+        const percentText = String(form.get("business_percent") ?? "")
+          .replace(/[%％]/, "")
+          .trim();
+        const percent = percentText ? parseAmount(percentText) : null;
+        if (percentText && (percent === null || percent > 99)) {
+          notify("副業の割合は1〜99の整数で入力してください。全額が副業なら「副業」タブで登録します", true);
+          return false;
+        }
+        const split = {
+          business_percent: percent,
+          business_category_id: percent ? String(form.get("business_category_id")) || null : null,
+        };
+        const splitChanged =
+          split.business_percent !== (item?.business_percent ?? null) ||
+          split.business_category_id !== (item?.business_category_id ?? null);
         const values = {
           name: String(form.get("name")).trim(),
           amount,
@@ -97,6 +118,7 @@ function FixedSheet({ item, onClose }: { item?: FixedCost; onClose: () => void }
           day_of_month: Number(form.get("day_of_month")),
           is_active: form.get("is_active") === "on",
           account_type: account,
+          ...(splitChanged && split), // 変えたときだけ送る（データベースの更新前でも、ほかの編集はできるように）
         };
         return mutate(() =>
           item ? store.update("fixed_costs", item.id, values) : store.insert("fixed_costs", [values]),
@@ -136,6 +158,43 @@ function FixedSheet({ item, onClose }: { item?: FixedCost; onClose: () => void }
           defaultValue={item?.payment_method ?? "口座振替"}
         />
       </div>
+      {account === "household" && (
+        <div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="field">
+              副業の割合（%・任意）
+              <input
+                name="business_percent"
+                inputMode="numeric"
+                autoComplete="off"
+                defaultValue={item?.business_percent ?? ""}
+                placeholder="例：20"
+              />
+            </label>
+            <label className="field">
+              副業のカテゴリ
+              <select
+                name="business_category_id"
+                defaultValue={
+                  item?.business_percent
+                    ? (item.business_category_id ?? "")
+                    : businessCategories.find((c) => c.name === "通信費按分")?.id
+                }
+              >
+                <option value="">未分類</option>
+                {businessCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.icon} {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="mt-1 text-xs text-sub">
+            スマホ代など副業でも使うものは、反映するときに家計分と副業分の2件に分けて記録します。反映済みの月は変わりません。
+          </p>
+        </div>
+      )}
       <label className="flex items-center gap-2">
         <input type="checkbox" name="is_active" defaultChecked={item?.is_active ?? true} className="size-5" />
         有効（オフにすると反映されません）
