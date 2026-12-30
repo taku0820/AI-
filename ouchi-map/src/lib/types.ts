@@ -3,6 +3,8 @@ export type Place = {
   parent_id: string | null;
   name: string;
   sort_order: number;
+  /** QRコードに入れる番号 */
+  qr_token: string;
   created_at: string;
   deleted_at: string | null;
 };
@@ -13,6 +15,12 @@ export type Item = {
   /** 写真だけの登録では空 */
   name: string;
   note: string;
+  is_favorite: boolean;
+  /** 検索に使う別の呼び名 */
+  aliases: string[];
+  tags: string[];
+  /** 「ここにある」と最後に確かめた日時 */
+  checked_at: string;
   created_at: string;
   deleted_at: string | null;
 };
@@ -31,7 +39,17 @@ export type Photo = {
   deleted_at: string | null;
 };
 
-export type Tables = { places: Place; items: Item; photos: Photo };
+/** 収納の写真の中の、物の位置。左上が0、右下が1 */
+export type Marker = {
+  id: string;
+  photo_id: string;
+  item_id: string;
+  x: number;
+  y: number;
+  created_at: string;
+};
+
+export type Tables = { places: Place; items: Item; photos: Photo; markers: Marker };
 export type Table = keyof Tables;
 
 export type Snapshot = {
@@ -40,4 +58,5 @@ export type Snapshot = {
   places: Place[];
   items: Item[];
   photos: Photo[];
+  markers: Marker[];
 };

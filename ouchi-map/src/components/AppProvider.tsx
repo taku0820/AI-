@@ -139,7 +139,7 @@ export function AppProvider({
       )}
       {children}
       {needRefresh && (
-        <div role="status" className="fixed inset-x-4 top-4 z-20 mx-auto flex max-w-md items-center gap-3 rounded-xl border border-line bg-page p-3 shadow-lg">
+        <div role="status" className="print:hidden fixed inset-x-4 top-4 z-20 mx-auto flex max-w-md items-center gap-3 rounded-xl border border-line bg-page p-3 shadow-lg">
           <span className="flex-1 text-sm">新しい版があります</span>
           <button className="btn" onClick={() => setNeedRefresh(false)}>
             あとで
@@ -156,7 +156,7 @@ export function AppProvider({
           ref={(el) => el?.showPopover?.()}
           popover="manual"
           role={toast.isError ? "alert" : "status"}
-          className="fixed inset-x-0 top-auto bottom-24 mx-auto w-max max-w-[92vw] rounded-xl border border-line bg-ink px-4 py-3 text-page shadow-lg"
+          className="print:hidden fixed inset-x-0 top-auto bottom-24 mx-auto w-max max-w-[92vw] rounded-xl border border-line bg-ink px-4 py-3 text-page shadow-lg"
         >
           <span className="flex items-center gap-4">
             {toast.isError && "⚠️ "}

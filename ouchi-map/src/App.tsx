@@ -5,15 +5,20 @@ import { Login } from "./components/Login";
 import { Shell } from "./components/Shell";
 import { createCloudBackend, createLocalBackend, type Backend } from "./lib/backend";
 import { openDb, type Db } from "./lib/idb";
+import { forgetPersonal } from "./lib/settings";
 import { configError, hasSavedLogin, supabase } from "./lib/supabase";
 import { errorText } from "./lib/util";
 import { GuidePage } from "./pages/GuidePage";
 import { HomePage } from "./pages/HomePage";
+import { InboxPage } from "./pages/InboxPage";
 import { ItemPage } from "./pages/ItemPage";
 import { ItemsPage } from "./pages/ItemsPage";
 import { MapPage } from "./pages/MapPage";
+import { PhotoPage } from "./pages/PhotoPage";
 import { PlacePage } from "./pages/PlacePage";
+import { QrPage } from "./pages/QrPage";
 import { RegisterPage } from "./pages/RegisterPage";
+import { QrOpenPage, ScanPage } from "./pages/ScanPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { TrashPage } from "./pages/TrashPage";
 
@@ -21,7 +26,7 @@ type Ready = { backend: Backend; cache: Db | null; userId: string };
 type State = { step: "loading" } | { step: "login" } | { step: "error"; text: string } | ({ step: "ready" } & Ready);
 
 async function clearCache(cache: Db) {
-  const stores = ["places", "items", "photos", "files", "meta"] as const;
+  const stores = ["places", "items", "photos", "markers", "files", "meta"] as const;
   const tx = cache.transaction(stores, "readwrite");
   await Promise.all([...stores.map((s) => tx.objectStore(s).clear()), tx.done]);
 }
@@ -32,6 +37,7 @@ export function App() {
 
   const signOut = useCallback(async () => {
     await supabase?.auth.signOut({ scope: "local" });
+    forgetPersonal();
     // 圏外でも、この端末からは確実に消す
     if (cacheRef.current) await clearCache(cacheRef.current);
     setState({ step: "login" });
@@ -121,6 +127,11 @@ export function App() {
           <Route path="register" element={<RegisterPage />} />
           <Route path="items" element={<ItemsPage />} />
           <Route path="item/:id" element={<ItemPage />} />
+          <Route path="photo/:id" element={<PhotoPage />} />
+          <Route path="inbox" element={<InboxPage />} />
+          <Route path="qr" element={<QrPage />} />
+          <Route path="scan" element={<ScanPage />} />
+          <Route path="q/:token" element={<QrOpenPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="trash" element={<TrashPage />} />
           <Route path="guide" element={<GuidePage />} />

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { readFile, writeFile, type Db } from "./idb";
-import type { Item, Photo, Place, Snapshot, Table, Tables } from "./types";
+import type { Item, Marker, Photo, Place, Snapshot, Table, Tables } from "./types";
 
 export const OFFLINE_MESSAGE = "通信できないため保存できません。つながってからもう一度試してください";
 export class OfflineError extends Error {
@@ -26,6 +26,7 @@ export interface Backend {
   remove(table: Table, ids: string[]): Promise<void>;
 }
 
+type AnyRow = Place & Item & Photo & Marker;
 const MISSING = "ほかの端末で消されたか、変更する権限がありません。画面を開き直してください";
 
 // ===== お試しモード（この端末の中だけ） =====
@@ -48,12 +49,17 @@ export function createLocalBackend(db: Db): Backend {
       },
     },
     async load() {
-      const [places, items, photos] = await Promise.all([db.getAll("places"), db.getAll("items"), db.getAll("photos")]);
-      return { householdId: "local", canWrite: true, places, items, photos };
+      const [places, items, photos, markers] = await Promise.all([
+        db.getAll("places"),
+        db.getAll("items"),
+        db.getAll("photos"),
+        db.getAll("markers"),
+      ]);
+      return { householdId: "local", canWrite: true, places, items, photos, markers };
     },
     async insert(table, rows) {
       const tx = db.transaction(table, "readwrite");
-      await Promise.all([...rows.map((r) => tx.store.add(r as Place & Item & Photo)), tx.done]);
+      await Promise.all([...rows.map((r) => tx.store.add(r as AnyRow)), tx.done]);
     },
     async update(table, ids, patch) {
       const tx = db.transaction(table, "readwrite");
@@ -64,7 +70,7 @@ export function createLocalBackend(db: Db): Backend {
           await tx.done.catch(() => {});
           throw new Error(MISSING);
         }
-        await tx.store.put({ ...row, ...patch } as Place & Item & Photo);
+        await tx.store.put({ ...row, ...patch } as AnyRow);
       }
       await tx.done;
     },
@@ -82,9 +88,10 @@ const PAGE = 1000;
 /** 端末に残しておく大きい写真の枚数。縮小版はすべて残す */
 const KEEP_FULL = 200;
 const COLUMNS = {
-  places: "id,parent_id,name,sort_order,created_at,deleted_at",
-  items: "id,place_id,name,note,created_at,deleted_at",
+  places: "id,parent_id,name,sort_order,qr_token,created_at,deleted_at",
+  items: "id,place_id,name,note,is_favorite,aliases,tags,checked_at,created_at,deleted_at",
   photos: "id,place_id,item_id,path,thumb_path,bytes,content_hash,is_cover,created_at,deleted_at",
+  markers: "id,photo_id,item_id,x,y,created_at",
 } as const;
 
 type ApiError = { message: string; code?: string; name?: string };
@@ -93,8 +100,8 @@ function toError(e: ApiError): Error {
   if (!navigator.onLine || /failed to fetch|load failed|networkerror|fetch failed|network request failed/i.test(e.message))
     return new OfflineError();
   if (e.code === "42501" || /row-level security/i.test(e.message)) return new Error("変更する権限がありません");
-  if (e.code === "42P01" || e.code === "PGRST202" || e.code === "PGRST205" || /bucket not found/i.test(e.message))
-    return new Error("Supabase の準備が終わっていません。supabase/migrations のSQLを実行してください");
+  if (["42P01", "42703", "PGRST202", "PGRST204", "PGRST205"].includes(e.code ?? "") || /bucket not found/i.test(e.message))
+    return new Error("Supabase の準備が終わっていません。supabase/migrations のSQLを、番号の順にすべて実行してください");
   // P0001 は、SQL の中で用意した日本語の説明
   return new Error(e.code === "P0001" ? e.message : `保存先でエラーが起きました：${e.message}`);
 }
@@ -178,7 +185,7 @@ export function createCloudBackend(client: SupabaseClient, cache: Db): Backend {
       if (error) throw toError(error);
       householdId = data as string;
       const session = await client.auth.getSession();
-      const [members, places, items, photos] = await Promise.all([
+      const [members, places, items, photos, markers] = await Promise.all([
         client
           .from("household_members")
           .select("role")
@@ -187,10 +194,11 @@ export function createCloudBackend(client: SupabaseClient, cache: Db): Backend {
         all("places"),
         all("items"),
         all("photos"),
+        all("markers"),
       ]);
       if (members.error) throw toError(members.error);
       const role = members.data[0]?.role;
-      return { householdId, canWrite: role === "admin" || role === "member", places, items, photos };
+      return { householdId, canWrite: role === "admin" || role === "member", places, items, photos, markers };
     },
     async insert(table, rows) {
       for (const part of chunk(rows, 500)) {

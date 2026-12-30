@@ -26,6 +26,24 @@ export function applyTheme() {
 export const getLastPlace = () => localStorage.getItem("ouchi:last-place");
 export const setLastPlace = (id: string | null) => (id ? write("last-place", id) : localStorage.removeItem("ouchi:last-place"));
 
+const RECENT_KEY = "recent-items";
+/** 検索から開いた物。新しい順に10件まで */
+export function getRecentItems(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(`ouchi:${RECENT_KEY}`) ?? "[]");
+    return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+export const addRecentItem = (id: string) =>
+  write(RECENT_KEY, JSON.stringify([id, ...getRecentItems().filter((x) => x !== id)].slice(0, 10)));
+/** ログアウトしたら、探した物の記録も残さない */
+export function forgetPersonal() {
+  localStorage.removeItem(`ouchi:${RECENT_KEY}`);
+  setLastPlace(null);
+}
+
 export const guideSkipped = () => localStorage.getItem("ouchi:guide-skipped") === "1";
 export const skipGuide = () => write("guide-skipped", "1");
 

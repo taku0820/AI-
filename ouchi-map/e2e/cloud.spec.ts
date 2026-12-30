@@ -129,3 +129,55 @@ test("完全に消すとクラウドの写真も消え、ログアウトする�
   expect(await storedFiles(page, "ouchi-cache")).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem("ouchi-auth"))).toBeNull();
 });
+
+test("印・タグ・未整理の写真がクラウドに保存され、別の端末でも見える", async ({ page, browser }) => {
+  const email = await newUser();
+  await login(page, email);
+  await registerTorch(page);
+  await page.getByRole("link", { name: "玄関 ＞ 靴箱" }).click();
+  await page.getByTestId("add-photo").setInputFiles(await gpsPhoto(page, "#224466"));
+  await page.getByRole("link", { name: "靴箱の写真を大きく見る" }).click();
+  await page.getByRole("button", { name: "懐中電灯", exact: true }).click();
+  await page.getByRole("button", { name: "写真の中の、物がある所を押す" }).click();
+  await page.getByRole("button", { name: "懐中電灯の印" }).click();
+  await page.getByRole("link", { name: "この物を見る" }).click();
+  await page.getByRole("button", { name: "編集" }).click();
+  await page.getByLabel(/^タグ/).fill("防災");
+  await page.getByRole("button", { name: "保存する" }).click();
+  await expect(page.getByRole("link", { name: "#防災" })).toBeVisible();
+  await page.getByRole("link", { name: "その他" }).click();
+  await page.getByRole("link", { name: /未整理/ }).click();
+  await page.getByTestId("inbox").setInputFiles(await gpsPhoto(page, "#884422"));
+  await expect(page.getByText("1枚を入れました")).toBeVisible();
+
+  const mac = await (await browser.newContext({ bypassCSP: true, baseURL: new URL(page.url()).origin })).newPage();
+  await login(mac, email);
+  await expect(mac.getByRole("link", { name: "未整理の写真が1枚あります" })).toBeVisible();
+  await mac.getByRole("searchbox").fill("防災");
+  await mac.getByRole("link", { name: /懐中電灯/ }).click();
+  await expect(mac.getByTestId("ring")).toBeVisible();
+});
+
+test("ログイン前にQRコードを開いても、ログインするとその場所に着く", async ({ page, browser }) => {
+  const email = await newUser();
+  await login(page, email);
+  await registerTorch(page);
+  const { data } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  const user = data.users.find((u) => u.email === email)!;
+  const home = await admin.from("household_members").select("household_id").eq("user_id", user.id).single();
+  const place = await admin.from("places").select("qr_token").eq("name", "靴箱").eq("household_id", home.data!.household_id).single();
+  const other = await (await browser.newContext({ bypassCSP: true, baseURL: new URL(page.url()).origin })).newPage();
+  await other.goto(`/q/${place.data!.qr_token}`);
+  await other.getByLabel("メールアドレス").fill(email);
+  await other.getByLabel("パスワード").fill(password);
+  await other.getByRole("button", { name: "ログイン" }).click();
+  await expect(other.getByRole("heading", { name: "靴箱" })).toBeVisible();
+});
+
+test("SQLの実行を忘れているときは、何をすればよいかを伝える", async ({ page }) => {
+  await page.route("**/rest/v1/items*", (r) =>
+    r.fulfill({ status: 400, json: { code: "42703", message: "column items.is_favorite does not exist", details: null, hint: null } }),
+  );
+  await login(page, await newUser());
+  await expect(page.getByText(/SQLを、番号の順にすべて実行してください/)).toBeVisible();
+});

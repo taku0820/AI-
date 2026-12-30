@@ -2,8 +2,8 @@ import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { useApp } from "../components/context";
 import { Sheet } from "../components/ui";
-import { trashEntries } from "../lib/actions";
-import { exportBackup, parseBackup, restoreBackup, type Backup } from "../lib/backup";
+import { inboxPhotos, trashEntries } from "../lib/actions";
+import { exportCsv, exportJson, exportZip, parseBackup, restoreBackup, type Backup } from "../lib/backup";
 import { capacity, LIMIT_BYTES, type Level } from "../lib/capacity";
 import { QUALITIES, type Quality } from "../lib/image";
 import { getExportedAt, getQuality, getTheme, setExportedAt, setQuality, setTheme, type Theme } from "../lib/settings";
@@ -28,18 +28,25 @@ export function SettingsPage() {
   const { used, percent, level } = capacity(raw.photos);
   const photoBytes = data.photos.reduce((sum, p) => sum + p.bytes, 0);
 
-  async function save(withPhotos: boolean) {
+  async function save(kind: "zip" | "json" | "csv") {
     setProgress("書き出しています…");
     try {
-      const blob = await exportBackup(backend, raw, withPhotos, (d, t) => setProgress(`写真 ${d} / ${t}枚`));
+      const blob =
+        kind === "zip"
+          ? await exportZip(backend, raw, (d, t) => setProgress(`写真 ${d} / ${t}枚`))
+          : kind === "json"
+            ? exportJson(raw)
+            : exportCsv(raw);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `ouchi-backup-${new Date().toLocaleDateString("sv-SE")}${withPhotos ? "" : "-文字だけ"}.json`;
+      a.download = `ouchi-${kind === "csv" ? "list" : "backup"}-${new Date().toLocaleDateString("sv-SE")}.${kind}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setExportedAt();
-      updateExportedAt(getExportedAt());
+      if (kind !== "csv") {
+        setExportedAt();
+        updateExportedAt(getExportedAt());
+      }
       notify("書き出しました");
     } catch (e) {
       notify(errorText(e), true);
@@ -49,7 +56,7 @@ export function SettingsPage() {
 
   async function open(f: File) {
     try {
-      setBackup(parseBackup(await f.text()));
+      setBackup(await parseBackup(f));
     } catch (e) {
       notify(errorText(e), true);
     }
@@ -80,6 +87,15 @@ export function SettingsPage() {
   return (
     <>
       <h1 className="text-2xl font-bold">その他</h1>
+
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        <Link to="/inbox" className="btn">
+          未整理（{inboxPhotos(data).length}枚）
+        </Link>
+        <Link to="/qr" className="btn">
+          QRを印刷
+        </Link>
+      </div>
 
       <h2 className="heading">写真の容量</h2>
       <div className="rounded-xl bg-soft p-4">
@@ -154,11 +170,14 @@ export function SettingsPage() {
         {exportedAt && <> 前回：{new Date(exportedAt).toLocaleDateString("ja-JP")}</>}
       </p>
       <div className="space-y-3">
-        <button className="btn btn-main w-full" disabled={progress !== null} onClick={() => void save(true)}>
-          {progress ?? `写真も書き出す（約${formatBytes(photoBytes * 1.34 + 1000)}）`}
+        <button className="btn btn-main w-full" disabled={progress !== null} onClick={() => void save("zip")}>
+          {progress ?? `写真も書き出す（ZIP・約${formatBytes(photoBytes + 1000)}）`}
         </button>
-        <button className="btn w-full" disabled={progress !== null} onClick={() => void save(false)}>
-          文字だけ書き出す
+        <button className="btn w-full" disabled={progress !== null} onClick={() => void save("json")}>
+          文字だけ書き出す（JSON）
+        </button>
+        <button className="btn w-full" disabled={progress !== null} onClick={() => void save("csv")}>
+          一覧表を書き出す（CSV・復元には使えません）
         </button>
         {!readOnly && (
           <button className="btn w-full" disabled={progress !== null} onClick={() => file.current?.click()}>
@@ -170,7 +189,7 @@ export function SettingsPage() {
         ref={file}
         data-testid="backup"
         type="file"
-        accept=".json,application/json"
+        accept=".zip,.json,application/zip,application/json"
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -199,7 +218,7 @@ export function SettingsPage() {
           <p>
             {new Date(backup.exportedAt).toLocaleString("ja-JP")}のバックアップです。
             <br />
-            場所 {backup.places.length}か所・持ち物 {backup.items.length}点・写真 {backup.photos.length}枚
+            場所 {backup.places.length}か所・持ち物 {backup.items.length}点・写真 {backup.photos.length}枚・印 {backup.markers.length}個
           </p>
           <p className="mt-2 text-sm text-sub">今のデータに足りない物だけを足します。今ある物と、ゴミ箱の中の物は変わりません。</p>
           <button className="btn btn-main mt-4 w-full" onClick={() => void restore(backup)}>
