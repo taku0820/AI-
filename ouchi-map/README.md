@@ -1,13 +1,13 @@
 # おうちMAP（仮称）
 
-写真を撮るだけで、家の中の物の「住所」がわかるアプリです。iPhone / Mac / Android で使えるPWAとして作ります。
+写真を撮るだけで、家の中の物の「住所」がわかるアプリです。iPhone（iOS 17以上）/ Mac / Android のブラウザで使えます。
 
 ## 進み具合
 
 | フェーズ | 内容 | 状態 |
 |---|---|---|
-| 0 | 設計 | 承認待ち |
-| 1 | MVP（撮影 → 圧縮 → 検索 → 場所表示） | 未着手 |
+| 0 | 設計 | 完了 |
+| 1 | MVP（撮影 → 圧縮 → 検索 → 場所表示） | 開発完了・実機での確認待ち |
 | 2 | 登録・検索の効率化（マーカー、QR、類義語など） | 未着手 |
 | 3 | 家族共有 | 未着手 |
 | 4 | 整理整頓の支援 | 未着手 |
@@ -15,13 +15,76 @@
 | 6 | 高度な機能 | 未着手 |
 | 7 | 一般公開の準備 | 未着手 |
 
-## 設計書
+設計書：[技術構成と無料枠](docs/01_技術構成と無料枠.md) / [データベース](docs/02_データベース設計.md) / [画面](docs/03_画面設計.md) / [セキュリティ](docs/04_セキュリティ設計.md) / [機能一覧](docs/05_機能一覧とフェーズ.md)
 
-1. [技術構成と無料枠](docs/01_技術構成と無料枠.md)
-2. [データベース設計](docs/02_データベース設計.md)
-3. [画面設計](docs/03_画面設計.md)（[画面イメージ](docs/mockup.png)）
-4. [セキュリティ設計](docs/04_セキュリティ設計.md)
-5. [機能一覧とフェーズ](docs/05_機能一覧とフェーズ.md)
+## 1. まず試す（Mac・登録不要）
+
+Node.js 22 以上が必要です（`node -v` で確認）。
+
+```bash
+cd ouchi-map
+npm install
+npm run dev
+```
+
+表示されたURL（通常は http://localhost:5173 ）を開きます。Supabaseを設定する前は**お試しモード**で動き、データはそのブラウザの中だけに保存されます。
+お試しのデータは「その他」→「写真も書き出す」で保存し、本番のアプリで「バックアップから復元する」を選ぶと引き継げます。
+
+**スマホで試すとき**：Macと同じWi-Fiにつなぎ、`npm run phone` を実行して、`Network:` に出たURLをスマホで開きます。http のため、圏外での利用と同じ写真のお知らせは動きません。
+
+## 2. Supabaseの設定（端末間でデータを共有する）
+
+1. https://supabase.com で **New project** を押し、おうちMAP専用のプロジェクトを作る（リージョンは Tokyo）。家計簿とは別にします
+2. 左メニューの **SQL Editor** に [`supabase/migrations/0001_phase1.sql`](supabase/migrations/0001_phase1.sql) の全文を貼り付けて **Run**
+3. **Authentication → Users → Add user → Create new user** で、自分のメールアドレスとパスワードを登録する（Auto Confirm User はオン）
+4. **Authentication → Sign In / Providers** で **Allow new users to sign up** をオフにする（他人の登録を防ぐ）
+5. `cp .env.example .env.local` を実行し、`.env.local` に次の2つを貼り付ける
+   - `VITE_SUPABASE_URL`：Project URL（`https://xxxx.supabase.co`）
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`：**Settings → API Keys** の Publishable key（`sb_publishable_` で始まるもの）
+6. `npm run dev` を実行し直してログインする
+
+`sb_secret_` で始まる鍵は使いません。どこにも貼らないでください。
+
+## 3. 公開する（Cloudflare Pages）
+
+先に、このコードをGitHubの既定のブランチに入れておきます。
+
+1. https://dash.cloudflare.com に無料登録し、**Workers & Pages** から **Pages** のプロジェクトを作って、このリポジトリをつなぐ
+2. 次のように設定する
+
+   | 項目 | 値 |
+   |---|---|
+   | Production branch | GitHubの既定のブランチ |
+   | Build command | `npm run build` |
+   | Build output directory | `dist` |
+   | Root directory | `ouchi-map` |
+
+3. **Environment variables** に、`.env.local` と同じ2つと、`NODE_VERSION` = `22` を追加する
+4. デプロイし、表示された `https://xxxx.pages.dev` を開いてログインする
+5. ホーム画面に追加する
+   - **iPhone**：Safariの共有ボタン → **ホーム画面に追加**
+   - **Android**：Chromeの ⋮ → **ホーム画面に追加**
+   - **Mac**：Safariは **ファイル → Dock に追加**、Chromeはアドレスバー右端のボタン
+
+支払い方法を登録する必要はありません。求められたら、違うサービス（R2や有料プラン）の画面です。
+
+## バックアップと復旧
+
+- Supabaseの無料プランには自動バックアップがありません。月に1回ほど「その他」→「写真も書き出す」で保存してください。**家の写真が入っているので、GitHubや共有フォルダーには置かないでください**
+- 「バックアップから復元する」は、足りない物だけを足します。今ある物は変わりません
+- 間違えて消した物は「その他」→「ゴミ箱」から戻せます。自動では完全に消えません
+- 約1週間使わないとSupabaseが一時停止します。データは残り、管理画面から再開できます
+
+## 開発用コマンド
+
+```bash
+npm test         # 処理とアクセス制御のテスト
+npm run e2e      # 画面のテスト（初回だけ npx playwright install chromium が必要）
+npm run lint
+npm run build
+```
+
+`npm run e2e` は、手元で動かした**テスト専用の**Supabaseの接続先を `TEST_SUPABASE_URL`・`TEST_SUPABASE_KEY`・`TEST_SUPABASE_SECRET` に設定すると、クラウド保存のテストも行います。本番のプロジェクトは指定しないでください。
 
 ## 開発のルール
 
