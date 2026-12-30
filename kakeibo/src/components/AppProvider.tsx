@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { addMonths, monthEnd, monthOf, monthStart, today } from "@/lib/date";
 import { DEFAULT_CATEGORIES } from "@/lib/defaults";
+import type { View } from "@/lib/labels";
 import { createLocalStore, createSupabaseStore, type Store } from "@/lib/store";
 import { configError, supabase } from "@/lib/supabase";
 import type { AccountType, Budget, Category, FixedCost, Transaction } from "@/lib/types";
@@ -10,9 +11,9 @@ import { Login } from "./Login";
 import { Shell } from "./Shell";
 import { TransactionSheet } from "./TransactionSheet";
 
-/** フェーズ2で「副業」タブを足すまでは家計だけを扱う */
-const ACCOUNT: AccountType = "household";
+const VIEW_KEY = "kakeibo:view";
 
+/** 家計と副業の両方を含む、読み込んだままのデータ */
 type Data = {
   /** transactions を読み込んだときの基準月 */
   month: string;
@@ -24,11 +25,18 @@ type Data = {
 };
 
 type App = Data & {
+  /** 選択中のタブ。transactions はこれで絞り込み済み */
+  view: View;
+  setView: (view: View) => void;
+  /** 固定費・予算・新規入力の対象。合計タブのときは家計。fixedCosts と budgets はこれで絞り込み済み */
   account: AccountType;
+  /** 家計と副業の両方の記録 */
+  allTransactions: Transaction[];
   setMonth: (month: string) => void;
   store: Store;
   /** 保存処理を実行して再読み込みする。成功したら true */
   mutate: (action: () => Promise<void>, message?: string) => Promise<boolean>;
+  notify: (text: string, isError?: boolean) => void;
   /** 記録の入力画面を開く。引数なしなら新規 */
   openEntry: (tx?: Transaction) => void;
   isDemo: boolean;
@@ -54,17 +62,20 @@ async function loadData(store: Store, month: string): Promise<Data> {
     store.listTransactions(monthStart(addMonths(month, -5)), monthEnd(month)),
   ]);
   let categories = firstCategories;
-  if (categories.length === 0) {
-    await store.insert("categories", DEFAULT_CATEGORIES);
+  const missing = (["household", "business"] as const).filter((a) => !categories.some((c) => c.account_type === a));
+  if (missing.length) {
+    await store.insert(
+      "categories",
+      missing.flatMap((a) => DEFAULT_CATEGORIES[a]),
+    );
     categories = await loadCategories();
   }
-  const own = <T extends { account_type: AccountType }>(rows: T[]) => rows.filter((r) => r.account_type === ACCOUNT);
   return {
     month,
-    categories: own(categories).sort((a, b) => a.sort_order - b.sort_order),
-    fixedCosts: own(fixedCosts).sort((a, b) => a.day_of_month - b.day_of_month),
-    budgets: own(budgets),
-    transactions: own(transactions),
+    categories: categories.sort((a, b) => a.sort_order - b.sort_order),
+    fixedCosts: fixedCosts.sort((a, b) => a.day_of_month - b.day_of_month),
+    budgets,
+    transactions,
   };
 }
 
@@ -113,6 +124,10 @@ function Notice({ children }: { children: ReactNode }) {
 
 function Loaded({ store, children }: { store: Store; children: ReactNode }) {
   const [month, setMonth] = useState(() => monthOf(today()));
+  const [view, setViewState] = useState<View>(() => {
+    const saved = localStorage.getItem(VIEW_KEY);
+    return saved === "business" || saved === "all" ? saved : "household";
+  });
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; isError: boolean } | null>(null);
@@ -148,19 +163,25 @@ function Loaded({ store, children }: { store: Store; children: ReactNode }) {
     return () => clearTimeout(id);
   }, [toast]);
 
+  const notify = useCallback((text: string, isError = false) => setToast({ text, isError }), []);
+  const setView = useCallback((next: View) => {
+    localStorage.setItem(VIEW_KEY, next);
+    setViewState(next);
+  }, []);
+
   const mutate = useCallback(
     async (action: () => Promise<void>, message = "保存しました") => {
       try {
         await action();
       } catch (e) {
-        setToast({ text: errorText(e), isError: true });
+        notify(errorText(e), true);
         return false;
       }
-      setToast({ text: message, isError: false });
+      notify(message);
       await reload();
       return true;
     },
-    [reload],
+    [reload, notify],
   );
 
   if (!data)
@@ -180,11 +201,21 @@ function Loaded({ store, children }: { store: Store; children: ReactNode }) {
       </Notice>
     );
 
+  const account: AccountType = view === "all" ? "household" : view;
+  const own = <T extends { account_type: AccountType }>(rows: T[]) => rows.filter((r) => r.account_type === account);
+
   return (
     <AppContext.Provider
       value={{
         ...data,
-        account: ACCOUNT,
+        fixedCosts: own(data.fixedCosts),
+        budgets: own(data.budgets),
+        transactions: view === "all" ? data.transactions : own(data.transactions),
+        allTransactions: data.transactions,
+        view,
+        setView,
+        account,
+        notify,
         setMonth,
         store,
         mutate,

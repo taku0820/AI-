@@ -2,35 +2,41 @@
 
 import Link from "next/link";
 import { useApp } from "@/components/AppProvider";
-import { ExpenseDonut } from "@/components/ExpenseDonut";
+import { CategoryDonut } from "@/components/CategoryDonut";
 import { TransactionRow } from "@/components/TransactionRow";
 import { TrendChart } from "@/components/TrendChart";
-import { MonthSwitcher } from "@/components/ui";
+import { AccountTabs, MonthSwitcher } from "@/components/ui";
 import { formatDay, monthOf, today } from "@/lib/date";
+import { LABELS } from "@/lib/labels";
 import { yen } from "@/lib/money";
-import { dailyAllowance, expenseByCategory, monthlyTrend, totals } from "@/lib/summary";
+import { dailyAllowance, breakdown, monthlyTrend, totals } from "@/lib/summary";
 
 export default function Home() {
-  const { month, transactions, categories, budgets } = useApp();
+  const { view, month, transactions, categories, budgets } = useApp();
+  const labels = LABELS[view];
   const current = transactions.filter((t) => monthOf(t.date) === month);
   const sum = totals(current);
   const budget = budgets.find((b) => b.year_month === month)?.amount ?? null;
-  const daily = dailyAllowance(month, today(), sum, budget);
-  const slices = expenseByCategory(current, categories);
+  // 生活費の目安なので、副業と合計では出さない
+  const daily = view === "household" ? dailyAllowance(month, today(), sum, budget) : null;
+  const slices = breakdown(current, categories, "expense");
 
   return (
     <>
+      <AccountTabs />
       <MonthSwitcher />
       <section className="card" aria-label="収支サマリー">
-        <p className="text-sm text-sub">残り（収入 − 支出）</p>
+        <p className="text-sm text-sub">
+          {labels.balance}（{labels.income} − {labels.expense}）
+        </p>
         <p className="text-5xl font-bold break-all">{yen(sum.balance)}</p>
         <dl className="mt-4 grid grid-cols-2 gap-3">
           <div>
-            <dt className="text-xs text-sub">収入合計</dt>
+            <dt className="text-xs text-sub">{labels.income}合計</dt>
             <dd className="text-lg font-bold">{yen(sum.income)}</dd>
           </div>
           <div>
-            <dt className="text-xs text-sub">支出合計</dt>
+            <dt className="text-xs text-sub">{labels.expense}合計</dt>
             <dd className="text-lg font-bold">{yen(sum.expense)}</dd>
           </div>
         </dl>
@@ -44,32 +50,34 @@ export default function Home() {
         )}
       </section>
 
-      <section className="card mt-3">
-        <h2 className="card-title">予算</h2>
-        {budget === null ? (
-          <p className="text-sm text-sub">
-            この月の予算は未設定です。
-            <Link href="/settings" className="text-accent underline">
-              設定する
-            </Link>
-          </p>
-        ) : (
-          <BudgetMeter budget={budget} spent={sum.expense} />
-        )}
-      </section>
+      {view !== "all" && (
+        <section className="card mt-3">
+          <h2 className="card-title">{view === "business" ? "経費の予算" : "予算"}</h2>
+          {budget === null ? (
+            <p className="text-sm text-sub">
+              この月の予算は未設定です。
+              <Link href="/settings" className="text-accent underline">
+                設定する
+              </Link>
+            </p>
+          ) : (
+            <BudgetMeter budget={budget} spent={sum.expense} />
+          )}
+        </section>
+      )}
 
       <section className="card mt-3">
-        <h2 className="card-title">カテゴリ別の支出</h2>
+        <h2 className="card-title">カテゴリ別の{labels.expense}</h2>
         {slices.length ? (
-          <ExpenseDonut key={month} slices={slices} />
+          <CategoryDonut key={`${view}-${month}`} slices={slices} title={`${labels.expense}合計`} view={view} />
         ) : (
-          <p className="text-sm text-sub">支出の記録がありません。下の「＋」から追加できます。</p>
+          <p className="text-sm text-sub">{labels.expense}の記録がありません。右下の「＋」から追加できます。</p>
         )}
       </section>
 
       <section className="card mt-3">
         <h2 className="card-title">直近6か月の推移</h2>
-        <TrendChart key={month} data={monthlyTrend(transactions, month)} />
+        <TrendChart key={`${view}-${month}`} labels={labels} data={monthlyTrend(transactions, month)} />
       </section>
 
       {current.length > 0 && (

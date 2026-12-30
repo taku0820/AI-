@@ -10,7 +10,6 @@ const H = 170;
 const LEFT = 44;
 const TOP = 10;
 const BASE = 145;
-const BAR = 16;
 
 /** 目盛りの間隔を 1・2・5 ×10^n の切りのよい数にする */
 function niceStep(max: number): number {
@@ -23,19 +22,31 @@ const axisLabel = (n: number, max: number) =>
   max >= 10_000 ? (n === 0 ? "0" : `${(n / 10_000).toLocaleString("ja-JP")}万`) : n.toLocaleString("ja-JP");
 
 /** 上の角だけ丸い棒 */
-function bar(x: number, top: number): string {
+function bar(x: number, top: number, width: number): string {
   const h = BASE - top;
   const r = Math.min(4, h);
-  return `M${x},${BASE}v${-(h - r)}q0,${-r} ${r},${-r}h${BAR - 2 * r}q${r},0 ${r},${r}v${h - r}z`;
+  return `M${x},${BASE}v${-(h - r)}q0,${-r} ${r},${-r}h${width - 2 * r}q${r},0 ${r},${r}v${h - r}z`;
 }
 
-export function TrendChart({ data }: { data: ReturnType<typeof monthlyTrend> }) {
-  const [active, setActive] = useState(data.length - 1);
+export function TrendChart({
+  data,
+  labels,
+  initial = data.length - 1,
+  tableOpen = false,
+}: {
+  data: ReturnType<typeof monthlyTrend>;
+  labels: { income: string; expense: string; balance: string };
+  /** 最初に数値を表示する月の位置 */
+  initial?: number;
+  tableOpen?: boolean;
+}) {
+  const [active, setActive] = useState(initial);
   const step = niceStep(Math.max(...data.flatMap((d) => [d.income, d.expense])));
   const ticks = [0, 1, 2, 3].map((i) => i * step);
   const max = ticks[3];
   const y = (v: number) => BASE - (v / max) * (BASE - TOP);
   const slot = (W - LEFT) / data.length;
+  const width = Math.min(16, slot / 2 - 3);
   const shown = data[active];
 
   return (
@@ -43,11 +54,16 @@ export function TrendChart({ data }: { data: ReturnType<typeof monthlyTrend> }) 
       <div className="mb-2 text-sm">
         <p className="font-bold">{formatMonth(shown.month)}</p>
         <p className="flex flex-wrap gap-x-4">
-          <Legend color="var(--c-blue)" label="収入" value={shown.income} />
-          <Legend color="var(--c-orange)" label="支出" value={shown.expense} />
+          <Legend color="var(--c-blue)" label={labels.income} value={shown.income} />
+          <Legend color="var(--c-orange)" label={labels.expense} value={shown.expense} />
         </p>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label="直近6か月の収入と支出">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="w-full"
+        role="group"
+        aria-label={`月ごとの${labels.income}と${labels.expense}`}
+      >
         {ticks.map((t) => (
           <g key={t}>
             <line x1={LEFT} x2={W} y1={y(t)} y2={y(t)} stroke="var(--line)" />
@@ -63,7 +79,7 @@ export function TrendChart({ data }: { data: ReturnType<typeof monthlyTrend> }) 
               key={d.month}
               role="button"
               tabIndex={0}
-              aria-label={`${formatMonth(d.month)} 収入${yen(d.income)} 支出${yen(d.expense)}`}
+              aria-label={`${formatMonth(d.month)} ${labels.income}${yen(d.income)} ${labels.expense}${yen(d.expense)}`}
               onPointerEnter={() => setActive(i)}
               onFocus={() => setActive(i)}
               onClick={() => setActive(i)}
@@ -78,24 +94,25 @@ export function TrendChart({ data }: { data: ReturnType<typeof monthlyTrend> }) 
                 fill={active === i ? "var(--ink)" : "transparent"}
                 fillOpacity={0.05}
               />
-              {d.income > 0 && <path d={bar(center - BAR - 1, y(d.income))} fill="var(--c-blue)" />}
-              {d.expense > 0 && <path d={bar(center + 1, y(d.expense))} fill="var(--c-orange)" />}
+              {d.income > 0 && <path d={bar(center - width - 1, y(d.income), width)} fill="var(--c-blue)" />}
+              {d.expense > 0 && <path d={bar(center + 1, y(d.expense), width)} fill="var(--c-orange)" />}
               <text x={center} y={BASE + 16} textAnchor="middle" fontSize="11" fill="var(--sub)">
-                {Number(d.month.slice(5))}月
+                {Number(d.month.slice(5))}
+                {data.length <= 6 && "月"}
               </text>
             </g>
           );
         })}
       </svg>
-      <details className="mt-2 text-sm">
+      <details open={tableOpen} className="mt-2 text-sm">
         <summary className="cursor-pointer text-sub">表で見る</summary>
         <table className="mt-2 w-full text-right tabular-nums">
           <thead className="text-xs text-sub">
             <tr>
               <th className="text-left font-normal">月</th>
-              <th className="font-normal">収入</th>
-              <th className="font-normal">支出</th>
-              <th className="font-normal">収支</th>
+              <th className="font-normal">{labels.income}</th>
+              <th className="font-normal">{labels.expense}</th>
+              <th className="font-normal">{labels.balance}</th>
             </tr>
           </thead>
           <tbody>

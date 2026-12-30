@@ -1,5 +1,5 @@
 import { addMonths, dateInMonth, daysInMonth, monthOf } from "./date";
-import type { Category, FixedCost, NewRow, Transaction } from "./types";
+import type { Category, EntryType, FixedCost, NewRow, Transaction } from "./types";
 
 export type Totals = { income: number; expense: number; balance: number };
 
@@ -33,12 +33,12 @@ export function dailyAllowance(
 
 export type CategorySlice = { category: Category | null; amount: number; ratio: number };
 
-export function expenseByCategory(txs: Transaction[], categories: Category[]): CategorySlice[] {
+export function breakdown(txs: Transaction[], categories: Category[], type: EntryType): CategorySlice[] {
   const byId = new Map(categories.map((c) => [c.id, c]));
   const sums = new Map<Category | null, number>();
   let total = 0;
   for (const t of txs) {
-    if (t.type !== "expense") continue;
+    if (t.type !== type) continue;
     const c = (t.category_id && byId.get(t.category_id)) || null;
     sums.set(c, (sums.get(c) ?? 0) + t.amount);
     total += t.amount;
@@ -56,11 +56,7 @@ export function monthlyTrend(txs: Transaction[], lastMonth: string, count = 6) {
 }
 
 /** 有効な固定費のうち、その月にまだ反映していないものを記録の形にして返す */
-export function pendingFixedCosts(
-  fixed: FixedCost[],
-  txs: Transaction[],
-  month: string,
-): NewRow<"transactions">[] {
+export function pendingFixedCosts(fixed: FixedCost[], txs: Transaction[], month: string): NewRow<"transactions">[] {
   const done = new Set(txs.filter((t) => t.fixed_cost_month === month).map((t) => t.fixed_cost_id));
   return fixed
     .filter((f) => f.is_active && !done.has(f.id))

@@ -2,22 +2,24 @@
 
 import { useApp } from "@/components/AppProvider";
 import { TransactionRow } from "@/components/TransactionRow";
-import { MonthSwitcher } from "@/components/ui";
+import { AccountTabs, MonthSwitcher } from "@/components/ui";
 import { formatDay, monthOf } from "@/lib/date";
+import { LABELS } from "@/lib/labels";
 import { yen } from "@/lib/money";
 import { totals } from "@/lib/summary";
 
 export default function TransactionsPage() {
-  const { month, transactions } = useApp();
+  const { view, month, transactions } = useApp();
   const current = transactions.filter((t) => monthOf(t.date) === month);
   const sum = totals(current);
   const days = [...new Set(current.map((t) => t.date))];
 
   return (
     <>
+      <AccountTabs />
       <MonthSwitcher />
       <p className="mb-3 text-center text-sm text-sub">
-        {current.length}件・収入 {yen(sum.income)}・支出 {yen(sum.expense)}
+        {current.length}件・{LABELS[view].income} {yen(sum.income)}・{LABELS[view].expense} {yen(sum.expense)}
       </p>
       {days.length === 0 && <p className="card text-sm text-sub">この月の記録はありません。</p>}
       {days.map((day) => {

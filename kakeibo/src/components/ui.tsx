@@ -2,9 +2,30 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { addMonths, formatMonth, monthOf, today } from "@/lib/date";
+import { VIEW_NAMES, type View } from "@/lib/labels";
 import { MAX_AMOUNT, parseAmount } from "@/lib/money";
 import type { Category } from "@/lib/types";
 import { useApp } from "./AppProvider";
+
+/** 家計／副業の切り替え。固定費や設定のように合計が意味を持たない画面では withAll を外す */
+export function AccountTabs({ withAll = true }: { withAll?: boolean }) {
+  const { view, account, setView } = useApp();
+  const selected: View = withAll ? view : account;
+  return (
+    <div role="group" aria-label="表示する収支" className="mb-3 flex rounded-xl bg-line p-1">
+      {(withAll ? (["household", "business", "all"] as const) : (["household", "business"] as const)).map((v) => (
+        <button
+          key={v}
+          aria-pressed={v === selected}
+          onClick={() => setView(v)}
+          className={`min-h-10 flex-1 rounded-lg text-sm ${v === selected ? "bg-surface font-bold text-accent" : "text-sub"}`}
+        >
+          {VIEW_NAMES[v]}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function MonthSwitcher() {
   const { month, setMonth } = useApp();
@@ -126,7 +147,7 @@ export function CategoryPicker({ categories, defaultId }: { categories: Category
             <span aria-hidden className="text-xl leading-7">
               {c.icon}
             </span>
-            <span className="max-w-full truncate">{c.name}</span>
+            <span className="line-clamp-2 max-w-full text-center leading-tight break-words">{c.name}</span>
           </label>
         ))}
       </div>

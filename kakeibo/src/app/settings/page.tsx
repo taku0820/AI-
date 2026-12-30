@@ -2,8 +2,9 @@
 
 import { useState, type FormEvent } from "react";
 import { useApp } from "@/components/AppProvider";
-import { FormSheet, MonthSwitcher } from "@/components/ui";
+import { AccountTabs, FormSheet, MonthSwitcher } from "@/components/ui";
 import { COLORS, colorVar } from "@/lib/defaults";
+import { LABELS } from "@/lib/labels";
 import { parseAmount, yen } from "@/lib/money";
 import type { Category, EntryType } from "@/lib/types";
 
@@ -20,19 +21,20 @@ const COLOR_NAMES: Record<(typeof COLORS)[number], string> = {
 };
 
 export default function SettingsPage() {
-  const { month, categories, isDemo, signOut } = useApp();
+  const { account, month, categories, isDemo, signOut } = useApp();
   const [editing, setEditing] = useState<{ item?: Category; type: EntryType } | null>(null);
 
   return (
     <>
+      <AccountTabs withAll={false} />
       <MonthSwitcher />
-      <BudgetForm key={month} />
+      <BudgetForm key={`${account}-${month}`} />
       {(["expense", "income"] as const).map((type) => (
         <section key={type} className="card mt-3">
-          <h2 className="card-title">{type === "expense" ? "支出" : "収入"}のカテゴリ</h2>
+          <h2 className="card-title">{LABELS[account][type]}のカテゴリ</h2>
           <ul className="divide-y divide-line">
             {categories
-              .filter((c) => c.type === type)
+              .filter((c) => c.account_type === account && c.type === type)
               .map((c) => (
                 <li key={c.id}>
                   <button
@@ -93,7 +95,7 @@ function BudgetForm() {
       <h2 className="card-title">この月の予算</h2>
       <div className="flex items-end gap-2">
         <label className="field flex-1">
-          支出の上限（円）
+          {LABELS[account].expense}の上限（円）
           <input
             name="budget"
             inputMode="numeric"
@@ -121,7 +123,7 @@ function CategorySheet({ item, type, onClose }: { item?: Category; type: EntryTy
   const { store, mutate, categories, account } = useApp();
   return (
     <FormSheet
-      title={item ? "カテゴリを編集" : `${type === "expense" ? "支出" : "収入"}カテゴリを追加`}
+      title={item ? "カテゴリを編集" : `${LABELS[account][type]}カテゴリを追加`}
       onClose={onClose}
       onSubmit={(form) => {
         const values = {

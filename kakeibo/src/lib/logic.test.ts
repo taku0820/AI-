@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { transactionsToCsv } from "./csv";
 import { addMonths, dateInMonth, monthEnd } from "./date";
 import { DEFAULT_CATEGORIES } from "./defaults";
 import { parseAmount, yen } from "./money";
 import { createLocalStore, newId } from "./store";
-import { dailyAllowance, expenseByCategory, monthlyTrend, pendingFixedCosts, totals } from "./summary";
+import { breakdown, dailyAllowance, monthlyTrend, pendingFixedCosts, totals } from "./summary";
 import type { Category, FixedCost, Transaction } from "./types";
 
 const tx = (p: Partial<Transaction>): Transaction => ({
@@ -53,10 +54,11 @@ describe("集計", () => {
     expect(dailyAllowance("2026-11", "2026-12-22", t, null)).toBeNull();
   });
   it("カテゴリ別：多い順、不明なカテゴリは未分類にまとめる", () => {
-    const food = { ...DEFAULT_CATEGORIES[0], id: "food" } as Category;
-    const r = expenseByCategory(
+    const food = { ...DEFAULT_CATEGORIES.household[0], id: "food" } as Category;
+    const r = breakdown(
       [tx({ category_id: "food", amount: 300 }), tx({ amount: 50 }), tx({ category_id: "消えた", amount: 50 }), tx({ type: "income" })],
       [food],
+      "expense",
     );
     expect(r).toEqual([{ category: food, amount: 300, ratio: 0.75 }, { category: null, amount: 100, ratio: 0.25 }]);
   });
@@ -79,10 +81,10 @@ describe("固定費の反映", () => {
 describe("お試しモードの保存", () => {
   it("初期カテゴリや固定費を二重登録しない", async () => {
     const s = createLocalStore(memory());
-    await s.insert("categories", DEFAULT_CATEGORIES);
-    await s.insert("categories", DEFAULT_CATEGORIES);
+    await s.insert("categories", DEFAULT_CATEGORIES.household);
+    await s.insert("categories", DEFAULT_CATEGORIES.household);
     expect(await s.list("categories")).toHaveLength(13);
-    await expect(s.insert("categories", [DEFAULT_CATEGORIES[0]], "reject")).rejects.toThrow("同じ名前");
+    await expect(s.insert("categories", [DEFAULT_CATEGORIES.household[0]], "reject")).rejects.toThrow("同じ名前");
     const rows = pendingFixedCosts([fixed({})], [], "2026-02");
     await s.insert("transactions", rows);
     await s.insert("transactions", rows);
@@ -90,11 +92,29 @@ describe("お試しモードの保存", () => {
   });
   it("カテゴリを消しても記録は残る", async () => {
     const s = createLocalStore(memory());
-    await s.insert("categories", DEFAULT_CATEGORIES);
+    await s.insert("categories", DEFAULT_CATEGORIES.household);
     const [c] = await s.list("categories");
     await s.insert("transactions", [tx({ category_id: c.id }), tx({})]);
     await s.remove("categories", c.id);
     const r = await s.listTransactions("2026-12-01", "2026-12-31");
     expect(r.map((t) => t.category_id)).toEqual([null, null]);
+  });
+});
+
+describe("CSV出力", () => {
+  it("古い順に並べ、記号を含む文字や数式を安全に書き出す", () => {
+    const note = { ...DEFAULT_CATEGORIES.business[0], id: "note" } as Category;
+    const csv = transactionsToCsv(
+      [
+        tx({ date: "2026-03-02", memo: "=1+1", amount: 500 }),
+        tx({ date: "2026-03-01", memo: '記事"A",B', amount: 980, type: "income", category_id: "note", account_type: "business", payment_method: "銀行振込" }),
+      ],
+      [note],
+    );
+    expect(csv).toBe(
+      "\uFEFF日付,区分,種別,カテゴリ,内容,支払い方法,収入金額,支出金額\r\n" +
+        '2026/03/01,副業,売上,note,"記事""A"",B",銀行振込,980,\r\n' +
+        "2026/03/02,家計,支出,未分類,'=1+1,現金,,500\r\n",
+    );
   });
 });

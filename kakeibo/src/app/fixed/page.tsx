@@ -2,17 +2,17 @@
 
 import { useState } from "react";
 import { useApp } from "@/components/AppProvider";
-import { AmountInput, CategoryPicker, FormSheet, MonthSwitcher, SelectField } from "@/components/ui";
+import { AccountTabs, AmountInput, CategoryPicker, FormSheet, MonthSwitcher, SelectField } from "@/components/ui";
 import { PAYMENT_METHODS } from "@/lib/defaults";
 import { parseAmount, yen } from "@/lib/money";
 import { pendingFixedCosts } from "@/lib/summary";
 import type { FixedCost } from "@/lib/types";
 
 export default function FixedPage() {
-  const { month, fixedCosts, transactions, categories, store, mutate } = useApp();
+  const { month, fixedCosts, allTransactions, categories, store, mutate } = useApp();
   const [editing, setEditing] = useState<{ item?: FixedCost } | null>(null);
   const [busy, setBusy] = useState(false);
-  const pending = pendingFixedCosts(fixedCosts, transactions, month);
+  const pending = pendingFixedCosts(fixedCosts, allTransactions, month);
   const pendingIds = new Set(pending.map((p) => p.fixed_cost_id));
   const active = fixedCosts.filter((f) => f.is_active);
   const monthLabel = `${Number(month.slice(5))}月`;
@@ -25,11 +25,16 @@ export default function FixedPage() {
 
   return (
     <>
+      <AccountTabs withAll={false} />
       <MonthSwitcher />
       <section className="card">
         <p className="text-sm text-sub">毎月の固定費（有効 {active.length}件）</p>
         <p className="text-3xl font-bold">{yen(active.reduce((s, f) => s + f.amount, 0))}</p>
-        <button className="btn-primary mt-3 w-full" disabled={busy || pending.length === 0} onClick={() => void apply()}>
+        <button
+          className="btn-primary mt-3 w-full"
+          disabled={busy || pending.length === 0}
+          onClick={() => void apply()}
+        >
           {pending.length
             ? `${monthLabel}に反映（${pending.length}件・${yen(pending.reduce((s, p) => s + p.amount, 0))}）`
             : active.length
@@ -110,7 +115,7 @@ function FixedSheet({ item, onClose }: { item?: FixedCost; onClose: () => void }
       </label>
       <AmountInput defaultValue={item?.amount} />
       <CategoryPicker
-        categories={categories.filter((c) => c.type === "expense")}
+        categories={categories.filter((c) => c.account_type === account && c.type === "expense")}
         defaultId={item?.category_id ?? null}
       />
       <div className="grid grid-cols-2 gap-3">

@@ -9,6 +9,7 @@ const NAV = [
   { href: "/", label: "ホーム", icon: "🏠" },
   { href: "/transactions", label: "記録", icon: "📒" },
   { href: "/fixed", label: "固定費", icon: "📌" },
+  { href: "/report", label: "集計", icon: "📊" },
   { href: "/settings", label: "設定", icon: "⚙️" },
 ];
 
@@ -36,19 +37,16 @@ export function Shell({ children }: { children: ReactNode }) {
           お試しモード：データはこのブラウザの中だけに保存され、他の端末とは共有されません
         </p>
       )}
-      <main className="mx-auto max-w-xl px-4 pt-4 pb-32">{children}</main>
+      <main className="mx-auto max-w-xl px-4 pt-4 pb-40">{children}</main>
+      <button
+        onClick={() => openEntry()}
+        aria-label="記録を追加"
+        className="fixed right-[max(1rem,calc(50vw-17rem))] bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 size-14 rounded-full bg-accent text-3xl leading-none text-white shadow-lg"
+      >
+        ＋
+      </button>
       <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto flex max-w-xl items-center">
-          {NAV.slice(0, 2).map(link)}
-          <button
-            onClick={() => openEntry()}
-            aria-label="記録を追加"
-            className="mx-2 -mt-6 size-14 shrink-0 rounded-full bg-accent text-3xl leading-none text-white shadow-lg"
-          >
-            ＋
-          </button>
-          {NAV.slice(2).map(link)}
-        </div>
+        <div className="mx-auto flex max-w-xl items-center">{NAV.map(link)}</div>
       </nav>
     </>
   );

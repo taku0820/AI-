@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { colorVar } from "@/lib/defaults";
+import { categoryName, type View } from "@/lib/labels";
 import { yen } from "@/lib/money";
 import type { CategorySlice } from "@/lib/summary";
 
@@ -10,11 +11,11 @@ const STROKE = 26;
 const C = 2 * Math.PI * R;
 const GAP = 2;
 
-export function ExpenseDonut({ slices }: { slices: CategorySlice[] }) {
+export function CategoryDonut({ slices, title, view }: { slices: CategorySlice[]; title: string; view: View }) {
   const [active, setActive] = useState<number | null>(null);
   const total = slices.reduce((s, x) => s + x.amount, 0);
   const shown = active === null ? undefined : slices[active];
-  const name = (s: CategorySlice) => s.category?.name ?? "未分類";
+  const name = (s: CategorySlice) => categoryName(s.category, view);
   const starts = slices.map((_, i) => slices.slice(0, i).reduce((s, x) => s + x.ratio, 0));
 
   return (
@@ -56,7 +57,7 @@ export function ExpenseDonut({ slices }: { slices: CategorySlice[] }) {
           })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="max-w-24 truncate text-xs text-sub">{shown ? name(shown) : "支出合計"}</span>
+          <span className="max-w-24 truncate text-xs text-sub">{shown ? name(shown) : title}</span>
           <span className="font-bold">{yen(shown ? shown.amount : total)}</span>
           {shown && <span className="text-xs text-sub">{Math.round(shown.ratio * 100)}%</span>}
         </div>
